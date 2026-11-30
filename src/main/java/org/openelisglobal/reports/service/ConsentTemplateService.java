@@ -7,6 +7,7 @@ import org.openelisglobal.reports.form.ConsentPreviewForm;
 
 public interface ConsentTemplateService {
     String DEFAULT_TEMPLATE_ID = "RPT-CONSENT-TEMPLATE";
+    int MAX_TEMPLATE_BYTES = 10 * 1024 * 1024;
 
     ConsentTemplateConfigForm getConfig();
 

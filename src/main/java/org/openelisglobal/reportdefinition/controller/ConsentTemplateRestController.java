@@ -188,7 +188,7 @@ public class ConsentTemplateRestController extends BaseRestController {
     @PostMapping("/parse-template")
     public ResponseEntity<?> parseTemplate(@RequestParam("file") MultipartFile file) {
         try {
-            if (file == null || file.isEmpty() || file.getSize() > 2 * 1024 * 1024) {
+            if (file == null || file.isEmpty() || file.getSize() > ConsentTemplateService.MAX_TEMPLATE_BYTES) {
                 return ResponseEntity.badRequest().body(Map.of("error", "consent.template.error.file"));
             }
             return ResponseEntity.ok(consentTemplateService.parseTemplate(file.getOriginalFilename(),

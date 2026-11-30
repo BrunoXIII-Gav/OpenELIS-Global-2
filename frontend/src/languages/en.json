@@ -4753,7 +4753,7 @@
   "consent.template.download": "Download JRXML template",
   "consent.template.parsing": "Validating template…",
   "consent.template.source.additional": "{name}",
-  "consent.template.error.file": "Select a JRXML file no larger than 2 MB.",
+  "consent.template.error.file": "Select a JRXML file no larger than 10 MB.",
   "consent.template.error.invalid": "The JRXML is invalid or could not be compiled. Check the template and try again.",
   "consent.template.error.noFields": "The JRXML has no parameters or fields available for mapping.",
   "consent.template.error.query": "Consent templates use order data and cannot contain database queries.",

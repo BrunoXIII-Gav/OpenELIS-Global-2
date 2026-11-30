@@ -26,14 +26,14 @@ public class ConsentJasperService {
     private String compiledContent;
     private JasperReport compiledReport;
 
-    private static final int MAX_TEMPLATE_BYTES = 2 * 1024 * 1024;
     private static final java.util.Set<String> SUPPORTED_TYPES = java.util.Set.of("java.lang.String",
             "java.lang.Boolean", "java.lang.Integer", "java.lang.Long", "java.lang.Double", "java.math.BigDecimal",
             "java.util.List", "java.util.Collection");
 
     public ConsentTemplateConfigForm parse(String filename, String content) {
         if (filename == null || !filename.toLowerCase(java.util.Locale.ROOT).endsWith(".jrxml") || content == null
-                || content.isBlank() || content.getBytes(StandardCharsets.UTF_8).length > MAX_TEMPLATE_BYTES) {
+                || content.isBlank()
+                || content.getBytes(StandardCharsets.UTF_8).length > ConsentTemplateService.MAX_TEMPLATE_BYTES) {
             throw new IllegalArgumentException("consent.template.error.file");
         }
         try {
