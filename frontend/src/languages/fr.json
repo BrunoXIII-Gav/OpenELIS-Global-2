@@ -4657,7 +4657,7 @@
   "consent.template.download": "Télécharger le modèle JRXML",
   "consent.template.parsing": "Validation du modèle…",
   "consent.template.source.additional": "{name}",
-  "consent.template.error.file": "Sélectionnez un fichier JRXML de 2 Mo maximum.",
+  "consent.template.error.file": "Sélectionnez un fichier JRXML de 10 Mo maximum.",
   "consent.template.error.invalid": "Le JRXML est invalide ou ne peut pas être compilé. Vérifiez le modèle et réessayez.",
   "consent.template.error.noFields": "Le JRXML ne contient aucun paramètre ni champ à associer.",
   "consent.template.error.query": "Les modèles de consentement utilisent les données de la demande et ne peuvent pas contenir de requêtes de base de données.",

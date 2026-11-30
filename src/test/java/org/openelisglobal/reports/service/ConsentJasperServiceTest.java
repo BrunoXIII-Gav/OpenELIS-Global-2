@@ -190,9 +190,32 @@ public class ConsentJasperServiceTest {
                 "<parameter name=\"connection\" class=\"java.sql.Connection\" isForPrompting=\"false\"/>", "\"test\""));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
+    public void acceptsTemplatesUpToTenMegabytes() {
+        String content = template("<parameter name=\"name\" class=\"java.lang.String\"/>", "$P{name}");
+        String padding = "<!--" + "x".repeat(10 * 1024 * 1024 - content.getBytes(StandardCharsets.UTF_8).length - 7)
+                + "-->";
+        content = content.replace("</jasperReport>", padding + "</jasperReport>");
+        assertEquals(10 * 1024 * 1024, content.getBytes(StandardCharsets.UTF_8).length);
+
+        ConsentTemplateConfigForm parsed = service.parse("large-consent.jrxml", content);
+
+        assertEquals(content, parsed.getTemplateContent());
+        assertEquals("name", parsed.getParameters().get(0).get("id"));
+    }
+
+    @Test
     public void rejectsOversizedUploads() {
-        service.parse("bad.jrxml", "x".repeat(2 * 1024 * 1024 + 1));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.parse("bad.jrxml", "x".repeat(10 * 1024 * 1024 + 1)));
+        assertEquals("consent.template.error.file", error.getMessage());
+    }
+
+    @Test
+    public void uploadLimitCountsUtf8Bytes() {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.parse("bad.jrxml", "é".repeat(5 * 1024 * 1024 + 1)));
+        assertEquals("consent.template.error.file", error.getMessage());
     }
 
     @Test(expected = IllegalArgumentException.class)

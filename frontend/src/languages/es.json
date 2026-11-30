@@ -4838,7 +4838,7 @@
   "consent.template.download": "Descargar plantilla JRXML",
   "consent.template.parsing": "Validando plantilla…",
   "consent.template.source.additional": "{name}",
-  "consent.template.error.file": "Selecciona un archivo JRXML de hasta 2 MB.",
+  "consent.template.error.file": "Selecciona un archivo JRXML de hasta 10 MB.",
   "consent.template.error.invalid": "El JRXML no es válido o no se pudo compilar. Revisa la plantilla e inténtalo de nuevo.",
   "consent.template.error.noFields": "El JRXML no tiene parámetros ni campos disponibles para mapear.",
   "consent.template.error.query": "Las plantillas de consentimiento usan datos de la orden y no pueden contener consultas a la base de datos.",
