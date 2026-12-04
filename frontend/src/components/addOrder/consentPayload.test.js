@@ -4,6 +4,39 @@ import messages from "../../languages/es.json";
 
 const intl = createIntl({ locale: "es", messages }, createIntlCache());
 
+test.each(["", "LAB1"])(
+  "untouched sample storage consent sends No and false when creating or editing order %s",
+  (accessionNumber) => {
+    const source = {
+      id: "providerProfile.MEDICO_GENETISTA.sampleStorageConsent",
+      path: "sampleOrderItems.providerProfileFieldValues.sampleStorageConsent",
+      fieldKey: "sampleStorageConsent",
+      definitionPath: "sampleOrderItems.providerProfileFields",
+      profileCode: "MEDICO_GENETISTA",
+      format: "additional",
+      fieldType: "BOOLEAN",
+    };
+    const form = {
+      accessionNumber,
+      sampleOrderItems: {
+        providerProfessionalProfileCode: "MEDICO_GENETISTA",
+        providerProfileFields: [
+          {
+            fieldKey: "sampleStorageConsent",
+            fieldType: "BOOLEAN",
+            currentValue: "",
+          },
+        ],
+        providerProfileFieldValues: {},
+      },
+    };
+    const payload = buildConsentPayload([source], form, [], intl);
+    expect(payload.sourceValues[source.id]).toBe(messages["no.option"]);
+    expect(payload.booleanValues[source.id]).toBe(false);
+    expect(form.sampleOrderItems.providerProfileFieldValues).toEqual({});
+  },
+);
+
 test("creation and editing send the selected requester identity without sending signature bytes", () => {
   const sources = [
     { id: "provider.signature", valueType: "image", format: "serverImage" },
