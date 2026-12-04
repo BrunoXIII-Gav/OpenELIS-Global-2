@@ -13,6 +13,7 @@ import org.openelisglobal.common.util.IdValuePair;
 import org.openelisglobal.testadditionalfield.bean.TestAdditionalFieldOptionPayload;
 import org.openelisglobal.testadditionalfield.bean.TestAdditionalFieldPayload;
 import org.openelisglobal.testadditionalfield.service.TestAdditionalFieldService;
+import org.openelisglobal.testadditionalfield.service.TestDocumentAccessService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +39,9 @@ public class TestAdditionalFieldRestController extends BaseRestController {
 
     @Autowired
     private TestAdditionalFieldService testAdditionalFieldService;
+
+    @Autowired
+    private TestDocumentAccessService documentAccess;
 
     @GetMapping(value = "test-additional-fields", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
@@ -135,18 +140,20 @@ public class TestAdditionalFieldRestController extends BaseRestController {
 
     @PostMapping(value = "test-additional-fields/files/upload", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
-    public TemporaryDocumentUploadPayload uploadTemporaryFile(@RequestParam("testId") String testId,
+    public TemporaryDocumentUploadPayload uploadTemporaryFile(HttpServletRequest request,
+            @RequestParam("analysisId") String analysisId, @RequestParam("testId") String testId,
             @RequestParam("fieldKey") String fieldKey, @RequestParam("file") MultipartFile file) {
+        documentAccess.requireAccess(getSysUserId(request), analysisId, testId, true);
         try {
             if (file == null || file.isEmpty()) {
-                throw new IllegalArgumentException("file is required");
+                throw new IllegalArgumentException("result.document.upload.empty");
             }
-            return testAdditionalFieldService.prepareDocumentUpload(testId, fieldKey, file.getOriginalFilename(),
-                    file.getContentType(), file.getSize(), file.getBytes());
+            return testAdditionalFieldService.prepareDocumentUpload(analysisId, testId, fieldKey,
+                    file.getOriginalFilename(), file.getContentType(), file.getSize(), file.getBytes());
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to upload file");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to upload file", e);
         }
     }
 
@@ -161,8 +168,9 @@ public class TestAdditionalFieldRestController extends BaseRestController {
 
     @GetMapping(value = "test-additional-fields/files/{analysisId}/{fieldKey}")
     @ResponseBody
-    public ResponseEntity<?> openAnalysisFile(@PathVariable String analysisId, @PathVariable String fieldKey,
-            @RequestParam(name = "download", defaultValue = "false") boolean download) {
+    public ResponseEntity<?> openAnalysisFile(HttpServletRequest request, @PathVariable String analysisId,
+            @PathVariable String fieldKey, @RequestParam(name = "download", defaultValue = "false") boolean download) {
+        documentAccess.requireAccess(getSysUserId(request), analysisId, null, false);
         Optional<TemporaryDocumentUploadPayload> file = testAdditionalFieldService.getAnalysisDocument(analysisId,
                 fieldKey);
         return buildFileResponse(file, download, fieldKey);
@@ -183,5 +191,10 @@ public class TestAdditionalFieldRestController extends BaseRestController {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION, dispositionType + "; filename=\"" + fileName + "\"")
                 .body(payload.getContent());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<?> invalidDocument(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(java.util.Map.of("message", ex.getMessage()));
     }
 }

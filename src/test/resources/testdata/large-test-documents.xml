@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataset>
+    <test id="100" />
+    <analysis id="78" />
+    <test_additional_field_def id="20"
+        test_id="100" field_key="document_0" display_name="Document 0"
+        field_type="DOCUMENT" required="false" active="true" sort_order="0"
+        sys_user_id="1"
+        metadata_json="{&quot;document&quot;:{&quot;maxSizeMb&quot;:50,&quot;accept&quot;:[&quot;application/pdf&quot;,&quot;text/plain&quot;,&quot;image/jpeg&quot;,&quot;image/png&quot;]}}" />
+    <test_additional_field_def id="21"
+        test_id="100" field_key="document_1" display_name="Document 1"
+        field_type="DOCUMENT" required="false" active="true" sort_order="1"
+        sys_user_id="1"
+        metadata_json="{&quot;document&quot;:{&quot;maxSizeMb&quot;:50,&quot;accept&quot;:[&quot;application/pdf&quot;,&quot;text/plain&quot;,&quot;image/jpeg&quot;,&quot;image/png&quot;]}}" />
+    <test_additional_field_def id="22"
+        test_id="100" field_key="document_2" display_name="Document 2"
+        field_type="DOCUMENT" required="false" active="true" sort_order="2"
+        sys_user_id="1"
+        metadata_json="{&quot;document&quot;:{&quot;maxSizeMb&quot;:50,&quot;accept&quot;:[&quot;application/pdf&quot;,&quot;text/plain&quot;,&quot;image/jpeg&quot;,&quot;image/png&quot;]}}" />
+    <test_additional_field_def id="23"
+        test_id="100" field_key="document_3" display_name="Document 3"
+        field_type="DOCUMENT" required="false" active="true" sort_order="3"
+        sys_user_id="1"
+        metadata_json="{&quot;document&quot;:{&quot;maxSizeMb&quot;:50,&quot;accept&quot;:[&quot;application/pdf&quot;,&quot;text/plain&quot;,&quot;image/jpeg&quot;,&quot;image/png&quot;]}}" />
+    <test_additional_field_def id="24"
+        test_id="100" field_key="document_4" display_name="Document 4"
+        field_type="DOCUMENT" required="false" active="true" sort_order="4"
+        sys_user_id="1"
+        metadata_json="{&quot;document&quot;:{&quot;maxSizeMb&quot;:50,&quot;accept&quot;:[&quot;application/pdf&quot;,&quot;text/plain&quot;,&quot;image/jpeg&quot;,&quot;image/png&quot;]}}" />
+    <test_additional_field_def id="25"
+        test_id="100" field_key="legacy_document" display_name="Legacy"
+        field_type="DOCUMENT" required="false" active="false" sort_order="9"
+        sys_user_id="1" />
+    <analysis_additional_field_value
+        id="1000" analysis_id="78" field_def_id="25" sys_user_id="1"
+        field_value="{&quot;fileName&quot;:&quot;legacy.pdf&quot;,&quot;fileType&quot;:&quot;application/pdf&quot;,&quot;base64Content&quot;:&quot;bGVnYWN5&quot;}" />
+</dataset>

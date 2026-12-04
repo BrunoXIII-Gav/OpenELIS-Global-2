@@ -24,6 +24,7 @@ import {
   DatePickerInput,
   Select,
   SelectItem,
+  InlineNotification,
 } from "@carbon/react";
 import "./Dashboard.css";
 import { Minimize, Maximize, ArrowLeft, ArrowRight } from "@carbon/react/icons";
@@ -47,6 +48,7 @@ interface Tile {
   id?: number;
 }
 type MetricType =
+  | "PATIENTS_WITHOUT_ORDERS"
   | "ORDERS_IN_PROGRESS"
   | "AWAITING_SAMPLE"
   | "AWAITING_RESULTS"
@@ -146,6 +148,13 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
   });
 
   const [data, setData] = useState([]);
+  const [patientSummary, setPatientSummary] = useState({
+    allowed: false,
+    total: 0,
+  });
+  const [patientTotal, setPatientTotal] = useState(0);
+  const [patientLoadFailed, setPatientLoadFailed] = useState(false);
+  const [patientReload, setPatientReload] = useState(0);
   const [testSections, setTestSections] = useState([]);
   const [selectedTestSection, setSelectedTestSection] = useState("");
   const [loading, setLoading] = useState(true);
@@ -188,6 +197,12 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
   }, []);
 
   useEffect(() => {
+    getFromOpenElisServer(
+      "/rest/home-dashboard/PATIENTS_WITHOUT_ORDERS/summary",
+      (summary) => {
+        if (summary?.allowed === true) setPatientSummary(summary);
+      },
+    );
     getFromOpenElisServer(`/rest/home-dashboard/visibility-config`, (data) => {
       if (data) {
         setTileVisibility(data);
@@ -234,7 +249,9 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
       setPreviousPage(null);
       setPagination(false);
       setLoading(true);
-      if (selectedTile.type == "AVERAGE_TURN_AROUND_TIME") {
+      if (selectedTile.type === "PATIENTS_WITHOUT_ORDERS") {
+        return;
+      } else if (selectedTile.type == "AVERAGE_TURN_AROUND_TIME") {
         getFromOpenElisServer(
           `/rest/home-dashboard/turn-around-time-metrics`,
           loadTimeMetrics,
@@ -262,6 +279,36 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
       componentMounted.current = false;
     };
   }, [selectedTile, startDate, endDate, selectedTestType]);
+
+  useEffect(() => {
+    if (selectedTile?.type !== "PATIENTS_WITHOUT_ORDERS") return;
+    let active = true;
+    setLoading(true);
+    setPatientLoadFailed(false);
+    setData([]);
+    getFromOpenElisServer(
+      `/rest/home-dashboard/PATIENTS_WITHOUT_ORDERS?page=${page}&pageSize=${pageSize}`,
+      (response) => {
+        if (!active) return;
+        if (
+          !Array.isArray(response?.displayItems) ||
+          !Number.isFinite(response?.totalItems)
+        ) {
+          setPatientLoadFailed(true);
+          setLoading(false);
+          return;
+        }
+        setData(response.displayItems);
+        const total = response.totalItems;
+        setPatientTotal(total);
+        setPatientSummary((previous) => ({ ...previous, total }));
+        setLoading(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [selectedTile, page, pageSize, patientReload]);
 
   useEffect(() => {
     getFromOpenElisServer(
@@ -355,6 +402,14 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
   };
 
   const allTiles: Array<Tile> = [
+    {
+      title: <FormattedMessage id="dashboard.patientsWithoutOrders.label" />,
+      subTitle: (
+        <FormattedMessage id="dashboard.patientsWithoutOrders.subtitle" />
+      ),
+      type: "PATIENTS_WITHOUT_ORDERS",
+      value: patientSummary.total,
+    },
     {
       title: <FormattedMessage id="dashboard.in.progress.label" />,
       subTitle: <FormattedMessage id="dashboard.in.progress.subtitle.label" />,
@@ -450,6 +505,7 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
   ];
 
   const tileList = allTiles.filter((tile) => {
+    if (tile.type === "PATIENTS_WITHOUT_ORDERS") return patientSummary.allowed;
     if (tileVisibility[tile.type] !== undefined) {
       return tileVisibility[tile.type];
     }
@@ -541,6 +597,8 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
       testSections?.length > 0 ||
       hasRole(userSessionDetails, "Global Administrator")
     ) {
+      setPage(1);
+      setData([]);
       setSelectedTile(tile);
     } else {
       setNotificationVisible(true);
@@ -736,6 +794,17 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
     {
       key: "cugCode",
       header: <FormattedMessage id="sample.management.table.header.cug" />,
+    },
+  ];
+
+  const patientHeadersWithoutOrders = [
+    {
+      key: "cugCode",
+      header: <FormattedMessage id="patient.cug.prefix.label" />,
+    },
+    {
+      key: "lastModifiedBy",
+      header: <FormattedMessage id="dashboard.patientsWithoutOrders.user" />,
     },
   ];
 
@@ -1105,106 +1174,107 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
                 }
               </Column>
             </Grid>
-            {selectedTile.type !== "AVERAGE_TURN_AROUND_TIME" && (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "1rem",
-                  alignItems: "flex-end",
-                  padding: "1rem 0",
-                }}
-              >
-                <div style={{ minWidth: "25rem" }}>
-                  <DatePicker
-                    datePickerType="range"
-                    onChange={handleDateChange}
-                    dateFormat="Y-m-d"
-                  >
-                    <DatePickerInput
-                      id="date-picker-start"
-                      placeholder="yyyy-mm-dd"
-                      labelText={intl.formatMessage({
-                        id: "dashboard.filter.startDate",
-                        defaultMessage: "Fecha inicio",
-                      })}
-                      size="md"
-                    />
-                    <DatePickerInput
-                      id="date-picker-end"
-                      placeholder="yyyy-mm-dd"
-                      labelText={intl.formatMessage({
-                        id: "dashboard.filter.endDate",
-                        defaultMessage: "Fecha fin",
-                      })}
-                      size="md"
-                    />
-                  </DatePicker>
-                </div>
-
-                {supportsWaitingCounter && (
-                  <div style={{ minWidth: "18rem", maxWidth: "22rem" }}>
-                    <Select
-                      id="awaiting-results-priority-sort"
-                      labelText={intl.formatMessage({
-                        id: "dashboard.awaitingResults.sort.label",
-                        defaultMessage: "Ordenar por tiempo esperando",
-                      })}
-                      value={waitingTimeSort}
-                      onChange={(event) => {
-                        setWaitingTimeSort(event.target.value);
-                        setPage(1);
-                      }}
+            {selectedTile.type !== "AVERAGE_TURN_AROUND_TIME" &&
+              selectedTile.type !== "PATIENTS_WITHOUT_ORDERS" && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "1rem",
+                    alignItems: "flex-end",
+                    padding: "1rem 0",
+                  }}
+                >
+                  <div style={{ minWidth: "25rem" }}>
+                    <DatePicker
+                      datePickerType="range"
+                      onChange={handleDateChange}
+                      dateFormat="Y-m-d"
                     >
-                      <SelectItem
-                        value="mostUrgent"
-                        text={intl.formatMessage({
-                          id: "dashboard.awaitingResults.sort.mostUrgent",
-                          defaultMessage: "Más urgente primero",
+                      <DatePickerInput
+                        id="date-picker-start"
+                        placeholder="yyyy-mm-dd"
+                        labelText={intl.formatMessage({
+                          id: "dashboard.filter.startDate",
+                          defaultMessage: "Fecha inicio",
                         })}
+                        size="md"
                       />
-                      <SelectItem
-                        value="lessUrgent"
-                        text={intl.formatMessage({
-                          id: "dashboard.awaitingResults.sort.lessUrgent",
-                          defaultMessage: "Menos urgente primero",
+                      <DatePickerInput
+                        id="date-picker-end"
+                        placeholder="yyyy-mm-dd"
+                        labelText={intl.formatMessage({
+                          id: "dashboard.filter.endDate",
+                          defaultMessage: "Fecha fin",
                         })}
+                        size="md"
                       />
-                    </Select>
+                    </DatePicker>
                   </div>
-                )}
 
-                {supportsTestTypeFilter && (
-                  <div style={{ minWidth: "18rem", maxWidth: "22rem" }}>
-                    <Select
-                      id="dashboard-test-type-filter"
-                      labelText={intl.formatMessage({
-                        id: "dashboard.filter.test.type",
-                      })}
-                      value={selectedTestType}
-                      onChange={(event) => {
-                        setSelectedTestType(event.target.value);
-                        setPage(1);
-                      }}
-                    >
-                      <SelectItem
-                        value="all"
-                        text={intl.formatMessage({
-                          id: "dashboard.filter.test.type.all",
+                  {supportsWaitingCounter && (
+                    <div style={{ minWidth: "18rem", maxWidth: "22rem" }}>
+                      <Select
+                        id="awaiting-results-priority-sort"
+                        labelText={intl.formatMessage({
+                          id: "dashboard.awaitingResults.sort.label",
+                          defaultMessage: "Ordenar por tiempo esperando",
                         })}
-                      />
-                      {testTypeOptions.map((testName) => (
+                        value={waitingTimeSort}
+                        onChange={(event) => {
+                          setWaitingTimeSort(event.target.value);
+                          setPage(1);
+                        }}
+                      >
                         <SelectItem
-                          key={testName}
-                          value={testName}
-                          text={testName}
+                          value="mostUrgent"
+                          text={intl.formatMessage({
+                            id: "dashboard.awaitingResults.sort.mostUrgent",
+                            defaultMessage: "Más urgente primero",
+                          })}
                         />
-                      ))}
-                    </Select>
-                  </div>
-                )}
-              </div>
-            )}
+                        <SelectItem
+                          value="lessUrgent"
+                          text={intl.formatMessage({
+                            id: "dashboard.awaitingResults.sort.lessUrgent",
+                            defaultMessage: "Menos urgente primero",
+                          })}
+                        />
+                      </Select>
+                    </div>
+                  )}
+
+                  {supportsTestTypeFilter && (
+                    <div style={{ minWidth: "18rem", maxWidth: "22rem" }}>
+                      <Select
+                        id="dashboard-test-type-filter"
+                        labelText={intl.formatMessage({
+                          id: "dashboard.filter.test.type",
+                        })}
+                        value={selectedTestType}
+                        onChange={(event) => {
+                          setSelectedTestType(event.target.value);
+                          setPage(1);
+                        }}
+                      >
+                        <SelectItem
+                          value="all"
+                          text={intl.formatMessage({
+                            id: "dashboard.filter.test.type.all",
+                          })}
+                        />
+                        {testTypeOptions.map((testName) => (
+                          <SelectItem
+                            key={testName}
+                            value={testName}
+                            text={testName}
+                          />
+                        ))}
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              )}
             <div className="gridBoundary">
               {selectedTile.type == "AVERAGE_TURN_AROUND_TIME" ? (
                 <>
@@ -1316,36 +1386,66 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
                         </Column>
                       </Grid>
                     )}
-                    <DataTable
-                      rows={filteredTableData.slice(
-                        (page - 1) * pageSize,
-                        page * pageSize,
+                    {selectedTile.type === "PATIENTS_WITHOUT_ORDERS" &&
+                      patientLoadFailed && (
+                        <>
+                          <InlineNotification
+                            kind="error"
+                            hideCloseButton
+                            title={intl.formatMessage({
+                              id: "dashboard.patientsWithoutOrders.loadError",
+                            })}
+                            subtitle={intl.formatMessage({
+                              id: "dashboard.patientsWithoutOrders.loadError.detail",
+                            })}
+                          />
+                          <Button
+                            kind="tertiary"
+                            onClick={() =>
+                              setPatientReload((previous) => previous + 1)
+                            }
+                          >
+                            <FormattedMessage id="dashboard.patientsWithoutOrders.retry" />
+                          </Button>
+                        </>
                       )}
+                    <DataTable
+                      rows={
+                        selectedTile.type === "PATIENTS_WITHOUT_ORDERS"
+                          ? filteredTableData
+                          : filteredTableData.slice(
+                              (page - 1) * pageSize,
+                              page * pageSize,
+                            )
+                      }
                       headers={
-                        selectedTile.type === "AWAITING_RESULTS"
-                          ? orderHeadersAwaitingResults
-                          : selectedTile.type === "ORDERS_READY_FOR_VALIDATION"
-                            ? orderHeadersReadyForValidation
-                            : [
-                                  "ORDERS_IN_PROGRESS",
-                                  "ORDERS_COMPLETED_TODAY",
-                                  "ORDERS_PATIALLY_COMPLETED_TODAY",
-                                  "ORDERS_REJECTED_TODAY",
-                                  "ORDERS_FOR_USER",
-                                  "UN_PRINTED_RESULTS",
-                                  "INCOMING_ORDERS",
-                                  "DELAYED_TURN_AROUND",
-                                  "ALTERNATE_ORDER_FLOW",
-                                ].includes(selectedTile.type)
-                              ? selectedTile.type === "ALTERNATE_ORDER_FLOW"
-                                ? orderHeadersAlternateOrderFlow
-                                : orderHeadersInProgress
-                              : selectedTile.type ===
-                                  "ORDERS_ENTERED_BY_USER_TODAY"
-                                ? userHeaders
-                                : selectedTile.type === "AWAITING_SAMPLE"
-                                  ? orderHeadersAwaitingSample
-                                  : orderHeadersWithTest
+                        selectedTile.type === "PATIENTS_WITHOUT_ORDERS"
+                          ? patientHeadersWithoutOrders
+                          : selectedTile.type === "AWAITING_RESULTS"
+                            ? orderHeadersAwaitingResults
+                            : selectedTile.type ===
+                                "ORDERS_READY_FOR_VALIDATION"
+                              ? orderHeadersReadyForValidation
+                              : [
+                                    "ORDERS_IN_PROGRESS",
+                                    "ORDERS_COMPLETED_TODAY",
+                                    "ORDERS_PATIALLY_COMPLETED_TODAY",
+                                    "ORDERS_REJECTED_TODAY",
+                                    "ORDERS_FOR_USER",
+                                    "UN_PRINTED_RESULTS",
+                                    "INCOMING_ORDERS",
+                                    "DELAYED_TURN_AROUND",
+                                    "ALTERNATE_ORDER_FLOW",
+                                  ].includes(selectedTile.type)
+                                ? selectedTile.type === "ALTERNATE_ORDER_FLOW"
+                                  ? orderHeadersAlternateOrderFlow
+                                  : orderHeadersInProgress
+                                : selectedTile.type ===
+                                    "ORDERS_ENTERED_BY_USER_TODAY"
+                                  ? userHeaders
+                                  : selectedTile.type === "AWAITING_SAMPLE"
+                                    ? orderHeadersAwaitingSample
+                                    : orderHeadersWithTest
                       }
                       isSortable
                     >
@@ -1387,49 +1487,58 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
                         </TableContainer>
                       )}
                     </DataTable>
-                    <Pagination
-                      onChange={handlePageChange}
-                      page={page}
-                      pageSize={pageSize}
-                      pageSizes={[10, 20, 30, 50, 100]}
-                      totalItems={filteredTableData.length}
-                      forwardText={intl.formatMessage({
-                        id: "pagination.forward",
-                      })}
-                      backwardText={intl.formatMessage({
-                        id: "pagination.backward",
-                      })}
-                      itemRangeText={(min, max, total) =>
-                        intl.formatMessage(
-                          { id: "pagination.item-range" },
-                          { min: min, max: max, total: total },
-                        )
-                      }
-                      itemsPerPageText={intl.formatMessage({
-                        id: "pagination.items-per-page",
-                      })}
-                      itemText={(min, max) =>
-                        intl.formatMessage(
-                          { id: "pagination.item" },
-                          { min: min, max: max },
-                        )
-                      }
-                      pageNumberText={intl.formatMessage({
-                        id: "pagination.page-number",
-                      })}
-                      pageRangeText={(_current, total) =>
-                        intl.formatMessage(
-                          { id: "pagination.page-range" },
-                          { total: total },
-                        )
-                      }
-                      pageText={(page, pagesUnknown) =>
-                        intl.formatMessage(
-                          { id: "pagination.page" },
-                          { page: pagesUnknown ? "" : page },
-                        )
-                      }
-                    />
+                    {!(
+                      selectedTile.type === "PATIENTS_WITHOUT_ORDERS" &&
+                      patientLoadFailed
+                    ) && (
+                      <Pagination
+                        onChange={handlePageChange}
+                        page={page}
+                        pageSize={pageSize}
+                        pageSizes={[10, 20, 30, 50, 100]}
+                        totalItems={
+                          selectedTile.type === "PATIENTS_WITHOUT_ORDERS"
+                            ? patientTotal
+                            : filteredTableData.length
+                        }
+                        forwardText={intl.formatMessage({
+                          id: "pagination.forward",
+                        })}
+                        backwardText={intl.formatMessage({
+                          id: "pagination.backward",
+                        })}
+                        itemRangeText={(min, max, total) =>
+                          intl.formatMessage(
+                            { id: "pagination.item-range" },
+                            { min: min, max: max, total: total },
+                          )
+                        }
+                        itemsPerPageText={intl.formatMessage({
+                          id: "pagination.items-per-page",
+                        })}
+                        itemText={(min, max) =>
+                          intl.formatMessage(
+                            { id: "pagination.item" },
+                            { min: min, max: max },
+                          )
+                        }
+                        pageNumberText={intl.formatMessage({
+                          id: "pagination.page-number",
+                        })}
+                        pageRangeText={(_current, total) =>
+                          intl.formatMessage(
+                            { id: "pagination.page-range" },
+                            { total: total },
+                          )
+                        }
+                        pageText={(page, pagesUnknown) =>
+                          intl.formatMessage(
+                            { id: "pagination.page" },
+                            { page: pagesUnknown ? "" : page },
+                          )
+                        }
+                      />
+                    )}
                   </Column>
                 </Grid>
               )}
