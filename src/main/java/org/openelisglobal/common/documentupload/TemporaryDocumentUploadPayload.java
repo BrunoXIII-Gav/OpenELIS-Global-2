@@ -13,6 +13,17 @@ public class TemporaryDocumentUploadPayload implements Serializable {
     private String fileType;
     private Long fileSize;
     private Timestamp uploadedAt;
+    @JsonIgnore
+    private String contextKey;
+
+    @JsonIgnore
+    public String getContextKey() {
+        return contextKey;
+    }
+
+    public void setContextKey(String value) {
+        contextKey = value;
+    }
 
     @JsonIgnore
     private byte[] content;

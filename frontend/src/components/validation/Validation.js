@@ -79,7 +79,10 @@ const parseDocumentFieldValue = (rawValue) => {
     const base64Content = String(parsed.base64Content || "").trim();
     const uploadToken = String(parsed.uploadToken || "").trim();
     const previewUrl = String(parsed.previewUrl || "").trim();
-    if (!fileName || (!base64Content && !uploadToken && !previewUrl)) {
+    if (
+      !fileName ||
+      (!base64Content && !uploadToken && !previewUrl && !parsed.fileId)
+    ) {
       return null;
     }
     return {

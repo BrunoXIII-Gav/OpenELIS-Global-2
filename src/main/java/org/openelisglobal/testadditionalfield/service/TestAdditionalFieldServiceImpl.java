@@ -92,6 +92,9 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
     @Autowired
     private TemporaryDocumentUploadService temporaryDocumentUploadService;
 
+    @Autowired
+    private TestDocumentFileService documentFiles;
+
     @Override
     @Transactional(readOnly = true)
     public List<TestAdditionalFieldPayload> getFieldsForTest(String testId, boolean includeInactive,
@@ -420,8 +423,11 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
 
             boolean keyProvided = fieldValues != null && fieldValues.containsKey(fieldDefinition.getFieldKey());
             String rawValue = keyProvided ? fieldValues.get(fieldDefinition.getFieldKey()) : null;
-            String normalizedValue = normalizeAndValidateValue(fieldDefinition, rawValue,
-                    existingValue.map(AnalysisAdditionalFieldValue::getFieldValue).orElse(null));
+            String previousValue = existingValue.map(AnalysisAdditionalFieldValue::getFieldValue).orElse(null);
+            String normalizedValue = "DOCUMENT".equals(fieldDefinition.getFieldType()) && keyProvided
+                    ? normalizeDocumentChange(fieldDefinition, analysisNumericId, rawValue, previousValue,
+                            currentUserId)
+                    : normalizeAndValidateValue(fieldDefinition, rawValue, previousValue);
 
             if (!keyProvided && existingValue.isPresent()) {
                 normalizedValue = StringUtils.trimToNull(existingValue.get().getFieldValue());
@@ -1176,6 +1182,29 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
         }
     }
 
+    private String normalizeDocumentChange(TestAdditionalFieldPayload field, Integer analysisId, String value,
+            String existingValue, String userId) {
+        if (StringUtils.isBlank(value)) {
+            documentFiles.delete(analysisId, field.getId());
+            return null;
+        }
+        try {
+            JsonNode document = OBJECT_MAPPER.readTree(value);
+            String token = StringUtils.trimToNull(asText(document, "uploadToken"));
+            if (token != null)
+                return documentFiles.persistUpload(field, analysisId, token, userId);
+            if (document.hasNonNull("fileId")) {
+                // A reference can only retain this field's own persisted attachment.
+                if (StringUtils.isBlank(existingValue) || !document.equals(OBJECT_MAPPER.readTree(existingValue)))
+                    throw new IllegalArgumentException("result.document.upload.invalidReference");
+                return existingValue;
+            }
+            return normalizeAndValidateDocument(field, value);
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("result.document.upload.invalidReference", e);
+        }
+    }
+
     private List<String> resolveDocumentAcceptedMimeTypes(String metadataJson) {
         if (StringUtils.isBlank(metadataJson)) {
             return List.of(DEFAULT_DOCUMENT_MIME_TYPE);
@@ -1441,8 +1470,8 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
 
     @Override
     @Transactional
-    public TemporaryDocumentUploadPayload prepareDocumentUpload(String testId, String fieldKey, String fileName,
-            String fileType, long fileSize, byte[] content) {
+    public TemporaryDocumentUploadPayload prepareDocumentUpload(String analysisId, String testId, String fieldKey,
+            String fileName, String fileType, long fileSize, byte[] content) {
         if (StringUtils.isBlank(fieldKey)) {
             throw new IllegalArgumentException("fieldKey is required");
         }
@@ -1455,10 +1484,12 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
         }
 
         TemporaryDocumentUploadPayload temporaryPayload = new TemporaryDocumentUploadPayload();
+        temporaryPayload.setContextKey(parseNumericId(analysisId, "analysisId") + ":" + definition.getId());
         temporaryPayload.setFileName(fileName);
         temporaryPayload.setFileType(fileType);
         temporaryPayload.setFileSize(fileSize);
         temporaryPayload.setContent(content);
+        documentFiles.validate(mapDefinitionToPayload(definition), temporaryPayload);
         return temporaryDocumentUploadService.store("test-additional-field", temporaryPayload);
     }
 
@@ -1481,6 +1512,8 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
         }
         try {
             JsonNode document = OBJECT_MAPPER.readTree(saved.get().getFieldValue());
+            if (document.hasNonNull("fileId"))
+                return documentFiles.read(parseNumericId(analysisId, "analysisId"), saved.get().getFieldDefinitionId());
             String fileName = StringUtils.trimToNull(asText(document, "fileName"));
             String base64Content = StringUtils.trimToNull(asText(document, "base64Content"));
             if (fileName == null || base64Content == null) {
