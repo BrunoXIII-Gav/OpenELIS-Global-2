@@ -21,7 +21,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 public class PatientsWithoutOrdersIntegrationTest {
     @Test
-    public void listsEveryUnassignedPatientWithTheLatestRegistrationActor() throws Exception {
+    public void listsOnlyUnassignedPatientsWithCugAndTheLatestRegistrationActor() throws Exception {
         String url = System.getenv("PATIENT_DASHBOARD_TEST_JDBC_URL");
         if (url != null) {
             if (!url.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/patient_dashboard_test"))
@@ -65,24 +65,24 @@ public class PatientsWithoutOrdersIntegrationTest {
             when(authorization.hasPermission("1", "read")).thenReturn(true);
             var service = new PatientsWithoutOrdersServiceImpl(dao, authorization);
             em.getTransaction().begin();
-            assertEquals(4, service.countPatients("1"));
+            assertEquals(3, service.countPatients("1"));
             var page = service.getPatients("1", 1, 100);
-            assertEquals(4, page.totalItems());
-            assertEquals(4, page.displayItems().size());
-            assertTrue(page.displayItems().stream().noneMatch(row -> row.id().equals("12") || row.id().equals("13")));
+            assertEquals(3, page.totalItems());
+            assertEquals(3, page.displayItems().size());
+            assertTrue(page.displayItems().stream()
+                    .noneMatch(row -> row.id().equals("12") || row.id().equals("13") || row.id().equals("14")));
+            assertTrue(page.displayItems().stream().allMatch(row -> !row.cugCode().isBlank()));
             assertEquals("legacy-editor", page.displayItems().get(0).lastModifiedBy());
-            assertEquals("", page.displayItems().get(1).cugCode());
-            assertEquals("", page.displayItems().get(1).lastModifiedBy());
-            assertEquals("registrar", page.displayItems().get(2).lastModifiedBy());
-            assertEquals("editor", page.displayItems().get(3).lastModifiedBy());
-            assertEquals("5425", page.displayItems().get(3).cugCode());
+            assertEquals("registrar", page.displayItems().get(1).lastModifiedBy());
+            assertEquals("editor", page.displayItems().get(2).lastModifiedBy());
+            assertEquals("5425", page.displayItems().get(2).cugCode());
             assertEquals(page.displayItems().subList(0, 2), service.getPatients("1", 1, 2).displayItems());
-            assertEquals(page.displayItems().subList(2, 4), service.getPatients("1", 2, 2).displayItems());
+            assertEquals(page.displayItems().subList(2, 3), service.getPatients("1", 2, 2).displayItems());
             assertTrue(service.getPatients("1", 3, 2).displayItems().isEmpty());
             // An order counts as assigned even before samples/tests are entered.
             DatabaseOperation.INSERT.execute(fixture, new FlatXmlDataSetBuilder()
                     .build(getClass().getResourceAsStream("/testdata/patients-without-orders-assigned.xml")));
-            assertEquals(3, service.countPatients("1"));
+            assertEquals(2, service.countPatients("1"));
             assertTrue(
                     service.getPatients("1", 1, 100).displayItems().stream().noneMatch(row -> row.id().equals("10")));
             em.getTransaction().commit();
