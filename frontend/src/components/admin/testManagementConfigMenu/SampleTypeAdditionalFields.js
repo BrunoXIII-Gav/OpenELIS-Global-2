@@ -36,6 +36,10 @@ import {
   NotificationKinds,
 } from "../../common/CustomNotification";
 import AdditionalFieldOptionsEditor from "./customComponents/AdditionalFieldOptionsEditor";
+import FieldConditionsEditor, {
+  rulesFromMetadata,
+  rulesToMetadata,
+} from "./customComponents/FieldConditionsEditor";
 import {
   createEmptyOption,
   FIELD_TYPE_OPTIONS,
@@ -84,6 +88,8 @@ const initialFormState = {
   options: [],
   userProfileCodes: [],
   userDisplayMode: USER_DISPLAY_MODE_BOTH,
+  metadata: {},
+  ...rulesFromMetadata(),
 };
 
 const SampleTypeAdditionalFields = () => {
@@ -106,6 +112,9 @@ const SampleTypeAdditionalFields = () => {
   const breadcrumbs = buildBreadcrumbs(fromSampleEntryConfig);
 
   const optionsRequired = OPTION_FIELD_TYPES.has(formState.fieldType);
+  const conditionFields = fields.filter(
+    (field) => field.active !== false && field.id !== editingFieldId,
+  );
 
   const parseFieldMetadata = (metadataJson) => {
     if (!metadataJson || typeof metadataJson !== "string") {
@@ -203,6 +212,8 @@ const SampleTypeAdditionalFields = () => {
       userTask: userTaskFromMetadata(metadata, "sample-management"),
       userProfileCodes: resolveUserProfileCodes(field.fieldType, metadata),
       userDisplayMode: resolveUserDisplayMode(metadata),
+      metadata,
+      ...rulesFromMetadata(metadata),
     });
   };
 
@@ -297,6 +308,30 @@ const SampleTypeAdditionalFields = () => {
       return;
     }
 
+    const metadata = { ...formState.metadata };
+    try {
+      const rules = rulesToMetadata(
+        formState,
+        new Set(conditionFields.map((field) => field.fieldKey)),
+      );
+      if (rules) metadata.rules = rules;
+      else delete metadata.rules;
+    } catch (error) {
+      showNotification(
+        NotificationKinds.error,
+        intl.formatMessage({ id: error.message }),
+      );
+      return;
+    }
+    if (formState.fieldType === "USER") {
+      Object.assign(
+        metadata,
+        formState.userTask || userTaskFromMetadata(null, "sample-management"),
+        {
+          userDisplayMode: formState.userDisplayMode || USER_DISPLAY_MODE_BOTH,
+        },
+      );
+    }
     const payload = {
       sampleTypeId: selectedSampleTypeId,
       fieldKey: formState.fieldKey,
@@ -316,15 +351,7 @@ const SampleTypeAdditionalFields = () => {
         formState.maxLength && formState.maxLength !== ""
           ? Number(formState.maxLength)
           : null,
-      metadataJson:
-        formState.fieldType === "USER"
-          ? JSON.stringify({
-              ...(formState.userTask ||
-                userTaskFromMetadata(null, "sample-management")),
-              userDisplayMode:
-                formState.userDisplayMode || USER_DISPLAY_MODE_BOTH,
-            })
-          : null,
+      metadataJson: JSON.stringify(metadata),
       options,
     };
 
@@ -550,10 +577,10 @@ const SampleTypeAdditionalFields = () => {
                     id: "sample.additional.fields.display.name",
                   })}
                   value={formState.displayName}
-                  onChange={(event) =>
+                  onChange={({ target: { value } }) =>
                     setFormState((previous) => ({
                       ...previous,
-                      displayName: event.target.value,
+                      displayName: value,
                     }))
                   }
                 />
@@ -720,6 +747,14 @@ const SampleTypeAdditionalFields = () => {
                 </Select>
               </Column>
             </Grid>
+            <FieldConditionsEditor
+              idPrefix="sample-additional-rules"
+              fields={conditionFields}
+              value={formState}
+              onChange={(rules) =>
+                setFormState((previous) => ({ ...previous, ...rules }))
+              }
+            />
             {formState.fieldType === "USER" ? (
               <Grid
                 fullWidth

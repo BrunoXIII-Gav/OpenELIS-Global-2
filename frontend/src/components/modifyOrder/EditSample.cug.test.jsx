@@ -204,6 +204,69 @@ test.each(["SELECT", "MULTISELECT"])(
   },
 );
 
+test("editing a sample reevaluates its own conditions while retaining hidden historical values", async () => {
+  const rule = [{ fieldKey: "procedure", operator: "equals", value: "lavage" }];
+  const fields = [
+    {
+      id: 10,
+      fieldKey: "procedure",
+      displayName: "Procedure",
+      fieldType: "SELECT",
+      active: true,
+      options: [
+        { optionKey: "lavage", optionLabel: "Lavage", active: true },
+        { optionKey: "other", optionLabel: "Other", active: true },
+      ],
+    },
+    {
+      id: 11,
+      fieldKey: "detail",
+      displayName: "Detail",
+      fieldType: "TEXT",
+      active: true,
+      metadataJson: JSON.stringify({
+        rules: { visibleWhen: rule, requiredWhen: rule },
+      }),
+    },
+  ];
+  const originalGet = getFromOpenElisServer.getMockImplementation();
+  getFromOpenElisServer.mockImplementation((url, callback) => {
+    if (url.startsWith("/rest/sample-type-tests"))
+      callback({
+        sampleTypeId: "1",
+        tests: [],
+        panels: [],
+        additionalFields: fields,
+      });
+    else originalGet(url, callback);
+  });
+  const page = open(
+    tests.map((row, index) => ({
+      ...row,
+      additionalFields: fields,
+      additionalFieldValues: {
+        procedure: index === 0 ? "lavage" : "other",
+        detail: "Saved detail",
+      },
+    })),
+  );
+  await wait(() => expect(page.getAllByLabelText(/Detail/)).toHaveLength(1));
+  expect(page.getByLabelText(/Detail/).required).toBe(true);
+  fireEvent.change(page.getAllByLabelText("Procedure")[0], {
+    target: { value: "other" },
+  });
+  await wait(() => expect(page.queryByLabelText(/Detail/)).toBeNull());
+  const payload = JSON.parse(page.getByTestId("order-payload").textContent);
+  expect(payload.existingTests[0].additionalFieldValues.detail).toBe(
+    "Saved detail",
+  );
+  fireEvent.change(page.getAllByLabelText("Procedure")[1], {
+    target: { value: "lavage" },
+  });
+  await wait(() => expect(page.getAllByLabelText(/Detail/)).toHaveLength(1));
+  expect(page.getByLabelText(/Detail/).value).toBe("Saved detail");
+});
+
 test("real EditSample preserves the saved CUG for both the field and the consent PDF request", async () => {
   const page = open([tests[0]]);
   await wait(() =>

@@ -165,6 +165,7 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
         }
 
         FieldType fieldType = parseFieldType(payload.getFieldType());
+        validateRulesMetadata(payload.getMetadataJson(), sampleTypeNumericId, normalizedFieldKey);
         SampleTypeAdditionalFieldDefinition definition = new SampleTypeAdditionalFieldDefinition();
         definition.setTypeOfSampleId(sampleTypeNumericId);
         definition.setFieldKey(normalizedFieldKey);
@@ -247,6 +248,7 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
             definition.setMaxLength(payload.getMaxLength());
         }
         if (payload.getMetadataJson() != null) {
+            validateRulesMetadata(payload.getMetadataJson(), definition.getTypeOfSampleId(), definition.getFieldKey());
             userFieldOptionResolver.validateConfiguration(definition.getFieldType(), payload.getMetadataJson(),
                     "sample-management");
             definition.setMetadataJson(StringUtils.defaultIfBlank(payload.getMetadataJson(), null));
@@ -388,9 +390,7 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
             Map<String, String> fieldValues, String currentUserId,
             Map<String, List<SampleTypeAdditionalFieldPayload>> activeFieldsBySampleTypeCache,
             boolean enforceRequired) {
-        if (fieldValues == null || fieldValues.isEmpty()) {
-            return;
-        }
+        Map<String, String> provided = fieldValues == null ? Collections.emptyMap() : fieldValues;
 
         List<SampleTypeAdditionalFieldPayload> fieldDefinitions = null;
         if (activeFieldsBySampleTypeCache != null) {
@@ -407,15 +407,30 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
         if (fieldDefinitions == null || fieldDefinitions.isEmpty()) {
             return;
         }
+        // Existing workflows can defer all sample data. Configured conditions must
+        // nevertheless be evaluated even if the client omits the whole value map.
+        if (provided.isEmpty() && fieldDefinitions.stream().noneMatch(SampleAdditionalFieldRules::hasRules))
+            return;
 
         Integer sampleItemNumericId = parseNumericId(sampleItemId, "sampleItemId");
+        Map<Integer, Optional<SampleItemAdditionalFieldValue>> previousByField = new HashMap<>();
+        Map<String, String> effective = new HashMap<>();
+        for (SampleTypeAdditionalFieldPayload field : fieldDefinitions) {
+            Optional<SampleItemAdditionalFieldValue> previous = valueDAO
+                    .findBySampleItemIdAndFieldDefinitionId(sampleItemNumericId, field.getId());
+            previousByField.put(field.getId(), previous);
+            previous.ifPresent(value -> effective.put(field.getFieldKey(), value.getFieldValue()));
+        }
+        effective.putAll(provided);
+        Map<String, String> context = SampleAdditionalFieldRules.context(fieldDefinitions, effective);
 
         for (SampleTypeAdditionalFieldPayload fieldDefinition : fieldDefinitions) {
-            String rawValue = fieldValues.get(fieldDefinition.getFieldKey());
-            Optional<SampleItemAdditionalFieldValue> previous = valueDAO
-                    .findBySampleItemIdAndFieldDefinitionId(sampleItemNumericId, fieldDefinition.getId());
-            if (!fieldValues.containsKey(fieldDefinition.getFieldKey()) && previous.isPresent())
+            // Keep historical values when conditions hide a field, but ignore hidden
+            // values supplied by the client and never enforce their required flag.
+            if (!SampleAdditionalFieldRules.visible(fieldDefinition, context))
                 continue;
+            String rawValue = context.get(fieldDefinition.getFieldKey());
+            Optional<SampleItemAdditionalFieldValue> previous = previousByField.get(fieldDefinition.getId());
             String normalizedValue = normalizeAndValidateValue(fieldDefinition, rawValue,
                     previous.map(SampleItemAdditionalFieldValue::getFieldValue).orElse(null));
             if (userFieldOptionResolver.isUserFieldType(fieldDefinition.getFieldType())) {
@@ -435,11 +450,12 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
             }
 
             if (StringUtils.isBlank(normalizedValue)) {
-                if (enforceRequired && Boolean.TRUE.equals(fieldDefinition.getRequired())) {
+                if (enforceRequired && SampleAdditionalFieldRules.required(fieldDefinition, context)
+                        && (!provided.isEmpty() || SampleAdditionalFieldRules.hasRules(fieldDefinition))) {
                     throw new LIMSRuntimeException("Additional field is required: "
                             + StringUtils.defaultString(fieldDefinition.getDisplayName()));
                 }
-                if (fieldValues.containsKey(fieldDefinition.getFieldKey()))
+                if (provided.containsKey(fieldDefinition.getFieldKey()))
                     previous.ifPresent(valueDAO::delete);
                 continue;
             }
@@ -447,9 +463,7 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
             if (previous.isPresent() && java.util.Objects.equals(previous.get().getFieldValue(), normalizedValue)) {
                 continue;
             }
-            SampleItemAdditionalFieldValue valueEntity = valueDAO
-                    .findBySampleItemIdAndFieldDefinitionId(sampleItemNumericId, fieldDefinition.getId())
-                    .orElseGet(SampleItemAdditionalFieldValue::new);
+            SampleItemAdditionalFieldValue valueEntity = previous.orElseGet(SampleItemAdditionalFieldValue::new);
             valueEntity.setSampleItemId(sampleItemNumericId);
             valueEntity.setFieldDefinitionId(fieldDefinition.getId());
             valueEntity.setFieldValue(normalizedValue);
@@ -541,6 +555,15 @@ public class SampleTypeAdditionalFieldServiceImpl implements SampleTypeAdditiona
         if (StringUtils.isBlank(payload.getFieldType())) {
             throw new IllegalArgumentException("fieldType is required");
         }
+    }
+
+    private void validateRulesMetadata(String metadata, Integer sampleTypeId, String fieldKey) {
+        if (StringUtils.isBlank(metadata))
+            return;
+        Set<String> allowed = definitionDAO.findBySampleTypeId(sampleTypeId, true).stream()
+                .filter(field -> !Boolean.FALSE.equals(field.getActive()))
+                .map(SampleTypeAdditionalFieldDefinition::getFieldKey).collect(Collectors.toSet());
+        SampleAdditionalFieldRules.validate(metadata, fieldKey, allowed);
     }
 
     private Integer parseNumericId(String value, String fieldName) {

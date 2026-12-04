@@ -121,7 +121,19 @@
 .sample-mgmt-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: end;
   gap: 1rem;
+}
+
+.sample-mgmt-grid > * {
+  min-inline-size: 0;
+}
+
+.sample-mgmt-checkbox-field {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  min-block-size: var(--cds-spacing-08, 2.5rem);
 }
 
 .sample-mgmt-save-bar {

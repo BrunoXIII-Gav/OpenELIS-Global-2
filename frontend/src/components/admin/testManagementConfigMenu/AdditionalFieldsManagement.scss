@@ -39,7 +39,8 @@
     min-inline-size: 0;
   }
 
-  & &__grid {
+  & &__grid,
+  & &__condition-row {
     padding-inline: 0;
     row-gap: spacing.$spacing-05;
     column-gap: spacing.$spacing-05;
@@ -66,10 +67,57 @@
   }
 
   &__preferences,
+  &__rules,
   &__list {
     padding-block-start: spacing.$spacing-06;
     border-block-start: 1px solid theme.$border-subtle-01;
     min-inline-size: 0;
+  }
+
+  &__rules {
+    display: flex;
+    flex-direction: column;
+    gap: spacing.$spacing-05;
+
+    h3,
+    h4,
+    h5 {
+      @include type.type-style("heading-compact-01");
+    }
+  }
+
+  &__rules-help {
+    @include type.type-style("body-compact-01");
+    margin: 0;
+    color: theme.$text-secondary;
+  }
+
+  &__condition-group {
+    padding-block: spacing.$spacing-05;
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  &__group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: spacing.$spacing-03;
+  }
+
+  &__empty {
+    @include type.type-style("body-compact-01");
+    margin-block-start: spacing.$spacing-03;
+  }
+
+  &__condition-row {
+    margin-block-start: spacing.$spacing-05;
+    align-items: end;
+  }
+
+  &__condition-remove {
+    align-self: end;
+    padding-block-end: spacing.$spacing-02;
   }
 
   &__list > h3,
@@ -102,6 +150,10 @@
     &__panel,
     &__selector {
       padding-inline: spacing.$spacing-04;
+    }
+
+    & &__condition-remove {
+      grid-column: 1 / -1;
     }
   }
 }
