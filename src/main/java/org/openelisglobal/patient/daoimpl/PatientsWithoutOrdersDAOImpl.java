@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PatientsWithoutOrdersDAOImpl extends BaseDAOImpl<Patient, String> implements PatientsWithoutOrdersDAO {
     private static final String WITHOUT_ORDERS = "WHERE (p.isMerged = false OR p.isMerged IS NULL) "
             + "AND p.mergedIntoPatientId IS NULL "
+            + "AND EXISTS (SELECT c.id FROM PatientCugPrefix c WHERE c.patientId = p.id AND c.prefix IS NOT NULL) "
             + "AND NOT EXISTS (SELECT sh.id FROM SampleHuman sh WHERE sh.patientId = p.id) ";
 
     public PatientsWithoutOrdersDAOImpl() {
