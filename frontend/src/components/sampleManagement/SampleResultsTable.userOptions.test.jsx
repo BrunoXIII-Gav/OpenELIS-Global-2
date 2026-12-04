@@ -1,5 +1,5 @@
 import React from "react";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
 import SampleResultsTable from "./SampleResultsTable";
 import messages from "../../languages/es.json";
@@ -124,6 +124,51 @@ test("sample-specific candidates are not replaced by the general directory", () 
   ]);
   expect(optionIds(selector(container, "54"))).toEqual(["", "113"]);
 });
+
+test.each(["RECEPTION", "COLLECTION"])(
+  "%s conditions show and hide a dependent field without changing a sibling sample",
+  (displaySection) => {
+    const first = sample("54", [option("113", "Eligible")], {
+      procedure: "routine",
+    });
+    const second = sample("55", [option("113", "Eligible")], {
+      procedure: "routine",
+    });
+    const fields = [
+      {
+        id: 8,
+        fieldKey: "procedure",
+        fieldType: "SELECT",
+        displayName: "Procedure",
+        displaySection,
+        options: [option("routine", "Routine"), option("lavage", "Lavage")],
+      },
+      {
+        ...field([option("113", "Eligible")]),
+        displaySection,
+        metadataJson: JSON.stringify({
+          rules: {
+            visibleWhen: [
+              { fieldKey: "procedure", operator: "equals", value: "lavage" },
+            ],
+          },
+        }),
+      },
+    ];
+    first.additionalFields = fields;
+    second.additionalFields = fields;
+    const { container } = show([first, second]);
+    expect(container.querySelector('select[id*="54_responsable_"]')).toBeNull();
+    const procedure = container.querySelector('select[id*="54_procedure_"]');
+    fireEvent.change(procedure, { target: { value: "lavage" } });
+    expect(
+      container.querySelector('select[id*="54_responsable_"]'),
+    ).toBeTruthy();
+    expect(container.querySelector('select[id*="55_responsable_"]')).toBeNull();
+    fireEvent.change(procedure, { target: { value: "routine" } });
+    expect(container.querySelector('select[id*="54_responsable_"]')).toBeNull();
+  },
+);
 
 test("an empty eligible list remains empty even when the general directory contains users", () => {
   const { container } = show([sample("54", [])]);

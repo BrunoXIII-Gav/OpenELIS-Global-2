@@ -1,4 +1,10 @@
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
+import {
+  buildSampleConditionContext,
+  getSampleFieldValue,
+  isSampleAdditionalFieldVisible,
+  isSampleAdditionalFieldRequired,
+} from "../utils/sampleFieldRules";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import {
   Checkbox,
@@ -945,14 +951,19 @@ const SampleType = (props) => {
   }, []);
 
   const renderAdditionalField = (field) => {
+    const context = buildSampleConditionContext(
+      sampleTypeTests.additionalFields || [],
+      sampleXml.additionalFieldValues,
+    );
+    if (!isSampleAdditionalFieldVisible(field, context)) return null;
     const fieldType = (field.fieldType || "TEXT").toUpperCase();
     const fieldKey = field.fieldKey;
-    const value = sampleXml.additionalFieldValues?.[fieldKey] || "";
+    const value = getSampleFieldValue(field, sampleXml.additionalFieldValues);
     const options = getAdditionalFieldOptions(
       field,
       isExistingSample ? value : "",
     );
-    const required = Boolean(field.required);
+    const required = isSampleAdditionalFieldRequired(field, context);
     const fieldLabel = field.displayName || field.fieldKey;
 
     if (fieldType === "BOOLEAN") {

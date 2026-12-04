@@ -1,5 +1,8 @@
 import { createIntl, createIntlCache } from "react-intl";
-import { buildConsentSourceValues } from "./consentSourceValues";
+import {
+  buildConsentBooleanValues,
+  buildConsentSourceValues,
+} from "./consentSourceValues";
 import messages from "../../languages/es.json";
 
 const intl = createIntl({ locale: "es", messages }, createIntlCache());
@@ -121,6 +124,165 @@ test("booleans print localized labels and false is preserved", () => {
       sampleOrderItems: { additionalFieldValues: { consent: "false" } },
     }).consent,
   ).toBe(messages["no.option"]);
+});
+
+const storageConsentSource = {
+  id: "providerProfile.MEDICO_GENETISTA.sampleStorageConsent",
+  path: "sampleOrderItems.providerProfileFieldValues.sampleStorageConsent",
+  format: "additional",
+  fieldType: "BOOLEAN",
+  fieldKey: "sampleStorageConsent",
+  profileCode: "MEDICO_GENETISTA",
+  definitionPath: "sampleOrderItems.providerProfileFields",
+};
+
+test.each([
+  [undefined, false],
+  [null, false],
+  ["", false],
+  [false, false],
+  ["false", false],
+  [true, true],
+  ["true", true],
+])(
+  "requester checkbox value %s produces a label and typed boolean without a change event",
+  (value, expected) => {
+    const form = {
+      sampleOrderItems: {
+        providerProfessionalProfileCode: "MEDICO_GENETISTA",
+        providerProfileFields: [
+          {
+            fieldKey: "sampleStorageConsent",
+            fieldType: "BOOLEAN",
+            currentValue: "",
+          },
+        ],
+        providerProfileFieldValues:
+          value === undefined ? {} : { sampleStorageConsent: value },
+      },
+    };
+    expect(resolve([storageConsentSource], form)[storageConsentSource.id]).toBe(
+      messages[expected ? "yes.option" : "no.option"],
+    );
+    expect(buildConsentBooleanValues([storageConsentSource], form, [])).toEqual(
+      {
+        [storageConsentSource.id]: expected,
+      },
+    );
+  },
+);
+
+test("the requester field uses its displayed current value before falling back to unchecked", () => {
+  const form = {
+    sampleOrderItems: {
+      providerProfessionalProfileCode: "MEDICO_GENETISTA",
+      providerProfileFields: [
+        {
+          fieldKey: "sampleStorageConsent",
+          fieldType: "BOOLEAN",
+          currentValue: "true",
+        },
+      ],
+      providerProfileFieldValues: {},
+    },
+  };
+  expect(resolve([storageConsentSource], form)[storageConsentSource.id]).toBe(
+    messages["yes.option"],
+  );
+  expect(buildConsentBooleanValues([storageConsentSource], form, [])).toEqual({
+    [storageConsentSource.id]: true,
+  });
+  form.sampleOrderItems.providerProfileFieldValues.sampleStorageConsent =
+    "false";
+  expect(resolve([storageConsentSource], form)[storageConsentSource.id]).toBe(
+    messages["no.option"],
+  );
+});
+
+test("an untouched order checkbox respects its configured checked default", () => {
+  const source = {
+    id: "orderAdditional.stored",
+    path: "sampleOrderItems.additionalFieldValues.stored",
+    definitionPath: "sampleOrderItems.additionalFields",
+    fieldKey: "stored",
+    format: "additional",
+    fieldType: "BOOLEAN",
+  };
+  const form = {
+    sampleOrderItems: {
+      additionalFields: [
+        { fieldKey: "stored", fieldType: "BOOLEAN", defaultValue: "true" },
+      ],
+      additionalFieldValues: {},
+    },
+  };
+  expect(resolve([source], form)[source.id]).toBe(messages["yes.option"]);
+  expect(buildConsentBooleanValues([source], form, [])).toEqual({
+    [source.id]: true,
+  });
+  form.sampleOrderItems.additionalFieldValues.stored = "";
+  expect(resolve([source], form)[source.id]).toBe(messages["no.option"]);
+  expect(buildConsentBooleanValues([source], form, [])).toEqual({
+    [source.id]: false,
+  });
+});
+
+test.each(["hidden", "inactive", "other-profile"])(
+  "%s boolean sources remain empty instead of printing No",
+  (state) => {
+    const field = {
+      fieldKey: "sampleStorageConsent",
+      fieldType: "BOOLEAN",
+      ...(state === "inactive" ? { active: false } : {}),
+      ...(state === "hidden"
+        ? {
+            metadataJson: JSON.stringify({
+              rules: {
+                visibleWhen: [{ fieldKey: "enabled", operator: "istrue" }],
+              },
+            }),
+          }
+        : {}),
+    };
+    const form = {
+      sampleOrderItems: {
+        providerProfessionalProfileCode:
+          state === "other-profile" ? "BIOLOGO" : "MEDICO_GENETISTA",
+        providerProfileFields: [field],
+        providerProfileFieldValues: { sampleStorageConsent: "true" },
+        additionalFieldValues: { enabled: "false" },
+      },
+    };
+    expect(resolve([storageConsentSource], form)[storageConsentSource.id]).toBe(
+      "",
+    );
+    expect(buildConsentBooleanValues([storageConsentSource], form, [])).toEqual(
+      {},
+    );
+  },
+);
+
+test("an untouched sample checkbox prints No only for its matching sample type", () => {
+  const source = {
+    id: "sampleAdditional.2.stored",
+    path: "sampleXML.additionalFieldValues.stored",
+    scope: "samples",
+    sampleTypeId: "2",
+    format: "additional",
+    fieldType: "BOOLEAN",
+  };
+  const samples = [
+    {
+      sampleTypeId: "1",
+      sampleXML: { additionalFieldValues: { stored: "true" } },
+    },
+    { sampleTypeId: "2", sampleXML: { additionalFieldValues: {} } },
+  ];
+  expect(resolve([source], {}, samples)[source.id]).toBe(messages["no.option"]);
+  expect(buildConsentBooleanValues([source], {}, samples)).toEqual({
+    [source.id]: false,
+  });
+  expect(buildConsentBooleanValues([source], {}, [])).toEqual({});
 });
 
 test("each sample keeps its own type and values", () => {

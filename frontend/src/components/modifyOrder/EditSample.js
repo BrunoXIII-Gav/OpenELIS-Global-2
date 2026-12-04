@@ -1,4 +1,10 @@
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
+import {
+  buildSampleConditionContext,
+  getSampleFieldValue,
+  isSampleAdditionalFieldVisible,
+  isSampleAdditionalFieldRequired,
+} from "../utils/sampleFieldRules";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
@@ -292,11 +298,16 @@ const EditSample = (props) => {
   };
 
   const renderExistingSampleAdditionalField = (sample, field) => {
+    const context = buildSampleConditionContext(
+      sample.additionalFields || [],
+      sample.additionalFieldValues,
+    );
+    if (!isSampleAdditionalFieldVisible(field, context)) return null;
     const fieldType = (field.fieldType || "TEXT").toUpperCase();
     const fieldKey = field.fieldKey;
-    const value = sample.additionalFieldValues?.[fieldKey] || "";
+    const value = getSampleFieldValue(field, sample.additionalFieldValues);
     const options = getAdditionalFieldOptions(field, value);
-    const required = Boolean(field.required);
+    const required = isSampleAdditionalFieldRequired(field, context);
     const fieldLabel = field.displayName || field.fieldKey;
     const fieldId = `edit_sample_additional_${sample.sampleItemId}_${fieldKey}`;
 

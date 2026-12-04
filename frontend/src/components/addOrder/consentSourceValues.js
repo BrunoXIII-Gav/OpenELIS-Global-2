@@ -9,6 +9,7 @@ import {
 } from "date-fns";
 import { evaluateConditions } from "../utils/fieldConditions";
 import { buildOrderConditionContext } from "../utils/orderFieldRules";
+import { buildSampleConditionContext } from "../utils/sampleFieldRules";
 import { nationalityList } from "../data/countries";
 // Resolve only the public sources advertised by the server. Do not serialize the
 // order form wholesale: it also contains primary keys, codes and workflow state.
@@ -28,6 +29,55 @@ const findQuestion = (items, linkId) => {
     const nested = findQuestion(item.item, linkId);
     if (nested) return nested;
   }
+};
+
+// A visible checkbox is unchecked before its first change event. Resolve the
+// same initial value shown by the control instead of treating it as missing.
+const resolveBooleanSource = (source, root, form) => {
+  const order = form.sampleOrderItems || {};
+  if (
+    (source.profileCode &&
+      source.profileCode !== order.providerProfessionalProfileCode) ||
+    (source.sampleTypeId &&
+      String(source.sampleTypeId) !== String(root.sampleTypeId))
+  )
+    return undefined;
+  const definition =
+    (read(root, source.definitionPath) || []).find(
+      (field) => field.fieldKey === source.fieldKey,
+    ) || source;
+  if (definition.active === false) return undefined;
+  let metadata = {};
+  try {
+    metadata = JSON.parse(
+      definition.metadataJson || source.metadataJson || "{}",
+    );
+  } catch (_) {
+    /* No configured rules. */
+  }
+  const context = {
+    ...form.patientProperties,
+    ...buildOrderConditionContext(order, root),
+    ...(root.sampleXML || {}),
+    ...buildSampleConditionContext(
+      root.additionalFields || [],
+      root.sampleXML?.additionalFieldValues,
+    ),
+  };
+  if (
+    !evaluateConditions(
+      metadata.rules?.visibleWhen,
+      metadata.rules?.logic,
+      context,
+    )
+  )
+    return undefined;
+  const value =
+    read(root, source.path) ??
+    definition.currentValue ??
+    definition.defaultValue ??
+    false;
+  return String(value).toLowerCase() === "true";
 };
 
 export const buildConsentSourceValues = (
@@ -213,7 +263,10 @@ export const buildConsentSourceValues = (
         ...patient,
         ...buildOrderConditionContext(order, root),
         ...(root.sampleXML || {}),
-        ...(root.sampleXML?.additionalFieldValues || {}),
+        ...buildSampleConditionContext(
+          root.additionalFields || [],
+          root.sampleXML?.additionalFieldValues,
+        ),
       };
       if (
         !evaluateConditions(
@@ -224,10 +277,10 @@ export const buildConsentSourceValues = (
       )
         return "";
       if (type === "DOCUMENT") return text(read(root, source.filePath));
-      if (type === "BOOLEAN")
-        return value === "" || value == null
-          ? ""
-          : yesNo(value === true || value === "true");
+      if (type === "BOOLEAN") {
+        const checked = resolveBooleanSource(source, root, form);
+        return checked === undefined ? "" : yesNo(checked);
+      }
       const options =
         definition.options || read(root, source.optionsPath) || [];
       if (
@@ -285,12 +338,10 @@ export const buildConsentBooleanValues = (sources, form, samples) =>
         const values = [
           ...new Set(
             roots
-              .map((root) => read(root, source.path))
-              .filter((value) => value !== "" && value != null),
+              .map((root) => resolveBooleanSource(source, root, form))
+              .filter((value) => value !== undefined),
           ),
         ];
-        return values.length === 1
-          ? [[source.id, values[0] === true || values[0] === "true"]]
-          : [];
+        return values.length === 1 ? [[source.id, values[0]]] : [];
       }),
   );
