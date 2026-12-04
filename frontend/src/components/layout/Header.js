@@ -814,7 +814,9 @@ function OEHeader({
                   {brandingVisibility.showHeaderNotificationIcon && (
                     <HeaderGlobalAction
                       id="notification-Icon"
-                      aria-label="Notifications"
+                      aria-label={intl.formatMessage({
+                        id: "notification.slideover.title",
+                      })}
                       onClick={() =>
                         handlePanelToggle(
                           notificationsOpen ? "" : "notifications",
@@ -1017,7 +1019,7 @@ function OEHeader({
               open={notificationsOpen}
               setOpen={(open) => setNotificationsOpen(open)}
               slideFrom="right"
-              title="Notifications"
+              title={intl.formatMessage({ id: "notification.slideover.title" })}
             >
               <SlideOverNotifications
                 loading={loading}

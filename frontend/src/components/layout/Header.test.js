@@ -8,6 +8,7 @@ import OEHeader from "./Header";
 import UserSessionDetailsContext from "../../UserSessionDetailsContext";
 import { ConfigurationContext, NotificationContext } from "./Layout";
 import messages from "../../languages/en.json";
+import spanishMessages from "../../languages/es.json";
 
 /**
  * DOM Inspection Helper
@@ -303,7 +304,7 @@ const SIDENAV_MODES = {
 };
 
 const renderHeader = (options = {}) => {
-  const { initialRoute = "/", sidenavMode = "close" } = options;
+  const { initialRoute = "/", sidenavMode = "close", locale = "en" } = options;
   const mockGetFromServer = require("../utils/Utils").getFromOpenElisServer;
   mockGetFromServer.mockImplementation((url, callback) => {
     if (url === "/rest/menu") {
@@ -318,7 +319,10 @@ const renderHeader = (options = {}) => {
 
   return render(
     <MemoryRouter initialEntries={[initialRoute]}>
-      <IntlProvider locale="en" messages={messages}>
+      <IntlProvider
+        locale={locale}
+        messages={locale === "es" ? spanishMessages : messages}
+      >
         <UserSessionDetailsContext.Provider
           value={{ userSessionDetails: mockUserSessionDetails }}
         >
@@ -468,6 +472,22 @@ describe("Header Component - M2b Enhancement Tests", () => {
         const notificationIcon = container.querySelector("#notification-Icon");
         expect(notificationIcon).toBeTruthy();
       });
+    });
+
+    test("notification panel title and accessible label follow Spanish", async () => {
+      const { container } = renderHeader({ locale: "es" });
+      await waitFor(() => {
+        expect(
+          container
+            .querySelector("#notification-Icon")
+            .getAttribute("aria-label"),
+        ).toBe("Notificaciones");
+      });
+      expect(
+        screen
+          .getAllByText("Notificaciones")
+          .some((element) => element.classList.contains("slide-over-title")),
+      ).toBe(true);
     });
 
     test("user icon is visible when authenticated", async () => {

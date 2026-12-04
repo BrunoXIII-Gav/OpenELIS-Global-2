@@ -6,7 +6,6 @@ import {
   NotificationOff,
 } from "@carbon/icons-react";
 import {
-  formatTimestamp,
   getFromOpenElisServerV2,
   postToOpenElisServer,
   putToOpenElisServer,
@@ -19,6 +18,10 @@ import { useContext, useEffect, useState } from "react";
 import { NotificationContext } from "../layout/Layout";
 import { AlertDialog } from "../common/CustomNotification";
 import NoNotificationSVG from "./NoNotificationSVG";
+import {
+  formatNotificationMessage,
+  formatNotificationTimestamp,
+} from "./notificationMessages";
 
 export default function SlideOverNotifications(props) {
   const intl = useIntl();
@@ -364,7 +367,9 @@ export default function SlideOverNotifications(props) {
                   e.currentTarget.style.backgroundColor = "white";
               }}
             >
-              <div style={{ fontWeight: "500" }}>{notification.message}</div>
+              <div style={{ fontWeight: "500" }}>
+                {formatNotificationMessage(notification, intl)}
+              </div>
               <div
                 style={{
                   display: "flex",
@@ -375,7 +380,9 @@ export default function SlideOverNotifications(props) {
                   fontSize: "0.75rem",
                 }}
               >
-                <div>{formatTimestamp(notification.createdDate)}</div>
+                <div>
+                  {formatNotificationTimestamp(notification.createdDate, intl)}
+                </div>
                 <NotificationButton
                   icon={<Email />}
                   label={intl.formatMessage({
