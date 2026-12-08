@@ -38,6 +38,7 @@ import org.openelisglobal.common.services.StatusService.SampleStatus;
 import org.openelisglobal.orderadditionalfield.service.AlternateOrderFlowPolicy;
 import org.openelisglobal.orderadditionalfield.service.AlternateOrderFlowService;
 import org.openelisglobal.sample.bean.SampleTypeAdditionalFieldPayload;
+import org.openelisglobal.sample.service.SampleAdditionalFieldRules;
 import org.openelisglobal.sample.service.SampleService;
 import org.openelisglobal.sample.service.SampleTypeAdditionalFieldService;
 import org.openelisglobal.sample.valueholder.Sample;
@@ -843,8 +844,7 @@ public class SampleManagementServiceImpl implements SampleManagementService {
 
         Map<String, String> values = sampleTypeAdditionalFieldService
                 .getFieldValuesForSampleItem(sampleItem.getTypeOfSampleId(), sampleItem.getId());
-        return fields.stream().filter(field -> Boolean.TRUE.equals(field.getRequired()))
-                .allMatch(field -> !GenericValidator.isBlankOrNull(values.get(field.getFieldKey())));
+        return SampleAdditionalFieldRules.complete(fields, values);
     }
 
     private void applySampleItemCoreUpdates(SampleItem sampleItem, SaveSampleManagementChangesForm.SampleUpdate update,

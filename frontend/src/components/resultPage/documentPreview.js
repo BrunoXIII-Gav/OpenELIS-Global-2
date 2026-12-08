@@ -1,4 +1,23 @@
-export const openDocumentFieldValue = (filePayload) => {
+import config from "../../config.json";
+
+export const openDocumentFieldValue = (
+  filePayload,
+  { analysisId, fieldKey } = {},
+) => {
+  if (
+    filePayload?.uploadToken ||
+    (filePayload?.fileId && analysisId && fieldKey)
+  ) {
+    const path = filePayload.uploadToken
+      ? `temp/${encodeURIComponent(filePayload.uploadToken)}`
+      : `${encodeURIComponent(analysisId)}/${encodeURIComponent(fieldKey)}`;
+    window.open(
+      `${config.serverBaseUrl}/rest/test-additional-fields/files/${path}?download=false`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+    return;
+  }
   const content = String(filePayload?.base64Content || "").trim();
   if (!content) return;
 

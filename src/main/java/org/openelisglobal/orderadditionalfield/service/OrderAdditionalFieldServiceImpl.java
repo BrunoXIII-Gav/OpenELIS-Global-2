@@ -26,6 +26,7 @@ import org.openelisglobal.common.documentupload.TemporaryDocumentUploadService;
 import org.openelisglobal.common.exception.LIMSRuntimeException;
 import org.openelisglobal.common.service.UserFieldOptionResolver;
 import org.openelisglobal.orderadditionalfield.bean.OrderAdditionalFieldFilePayload;
+import org.openelisglobal.orderadditionalfield.bean.OrderAdditionalFieldFileReference;
 import org.openelisglobal.orderadditionalfield.bean.OrderAdditionalFieldOptionPayload;
 import org.openelisglobal.orderadditionalfield.bean.OrderAdditionalFieldPayload;
 import org.openelisglobal.orderadditionalfield.bean.OrderFixedFieldConfigPayload;
@@ -40,6 +41,10 @@ import org.openelisglobal.orderadditionalfield.valueholder.OrderAdditionalFieldO
 import org.openelisglobal.orderadditionalfield.valueholder.OrderFixedFieldConfig;
 import org.openelisglobal.orderadditionalfield.valueholder.SampleOrderAdditionalFieldFile;
 import org.openelisglobal.orderadditionalfield.valueholder.SampleOrderAdditionalFieldValue;
+import org.openelisglobal.reportdefinition.service.ReportDefinitionService;
+import org.openelisglobal.reports.service.ConsentTemplateService;
+import org.openelisglobal.sample.bean.SampleOrderItem;
+import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +75,7 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
             new FixedFieldDefault("providerLastName", 110), new FixedFieldDefault("providerDni", 120),
             new FixedFieldDefault("providerSpecialty", 130), new FixedFieldDefault("providerWorkPhone", 140),
             new FixedFieldDefault("providerFax", 150), new FixedFieldDefault("providerEmail", 160),
+            new FixedFieldDefault("requesterSearch", 75), new FixedFieldDefault("requesterProfileFields", 161),
             new FixedFieldDefault("paymentOptionSelection", 170), new FixedFieldDefault("testLocationCode", 180),
             new FixedFieldDefault("otherLocationCode", 190), new FixedFieldDefault("rememberSiteAndRequester", 200));
     private static final Set<String> FIXED_FIELD_KEYS = FIXED_FIELD_DEFAULTS.stream().map(f -> f.fieldKey.toLowerCase())
@@ -96,6 +102,9 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
     @Autowired
     private UserFieldOptionResolver userFieldOptionResolver;
 
+    @Autowired
+    private ReportDefinitionService reportDefinitionService;
+
     @Override
     @Transactional(readOnly = true)
     public List<OrderAdditionalFieldPayload> getFields(boolean includeInactive, boolean resolveUserOptions) {
@@ -106,9 +115,37 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
 
         List<Integer> definitionIds = definitions.stream().map(OrderAdditionalFieldDefinition::getId)
                 .collect(Collectors.toList());
-        List<OrderAdditionalFieldOption> options = optionDAO.findByDefinitionIds(definitionIds, !includeInactive);
+        // Include retired options so existing orders and reports can still resolve
+        // their labels.
+        List<OrderAdditionalFieldOption> options = optionDAO.findByDefinitionIds(definitionIds, false);
 
         return mapDefinitionsToPayload(definitions, options, resolveUserOptions);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, String> getVisibleConsentTemplates(String sampleId, Map<String, String> fieldValues,
+            Map<String, String> fixedFieldValues, boolean requiredOnly) {
+        List<OrderAdditionalFieldPayload> fields = getFields(false);
+        Map<String, String> effective = new HashMap<>();
+        if (sampleId != null)
+            effective.putAll(getSampleValues(sampleId, fields));
+        if (fieldValues != null)
+            effective.putAll(fieldValues);
+        Map<String, String> context = buildEvaluationContext(fields, effective);
+        if (fixedFieldValues != null)
+            context.putAll(fixedFieldValues);
+        Map<String, String> result = new java.util.LinkedHashMap<>();
+        for (OrderAdditionalFieldPayload field : fields) {
+            if (!"DOCUMENT".equals(field.getFieldType()))
+                continue;
+            OrderDocumentConfig document = OrderDocumentConfig.parse(field.getMetadataJson());
+            FieldMetadata metadata = parseFieldMetadata(field.getMetadataJson());
+            if (document.isConsent() && shouldFieldBeVisible(field, metadata, context)
+                    && (!requiredOnly || isFieldRequired(field, metadata, context)))
+                result.put(field.getFieldKey(), document.templateId());
+        }
+        return result;
     }
 
     @Override
@@ -124,6 +161,8 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         }
 
         FieldType fieldType = parseFieldType(payload.getFieldType());
+        if (fieldType == FieldType.DOCUMENT)
+            validateDocumentConfiguration(payload.getMetadataJson());
         validateSearchConfiguration(payload, fieldType);
 
         OrderAdditionalFieldDefinition definition = new OrderAdditionalFieldDefinition();
@@ -132,8 +171,9 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         definition.setFieldType(fieldType.name());
         definition.setRequired(Boolean.TRUE.equals(payload.getRequired()));
         definition.setActive(payload.getActive() == null || payload.getActive());
-        definition.setSortOrder(
-                payload.getSortOrder() == null ? getNextSortOrder() : Math.max(payload.getSortOrder(), 0));
+        definition.setSortOrder(Boolean.TRUE.equals(definition.getActive())
+                ? (payload.getSortOrder() == null ? getNextSortOrder(null) : Math.max(payload.getSortOrder(), 0))
+                : null);
         definition.setDefaultValue(StringUtils.defaultIfBlank(payload.getDefaultValue(), null));
         definition.setMaxLength(payload.getMaxLength());
         userFieldOptionResolver.validateConfiguration(definition.getFieldType(), payload.getMetadataJson(), "orders");
@@ -161,12 +201,20 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         FieldType requestedFieldType = payload.getFieldType() == null ? existingFieldType
                 : parseFieldType(payload.getFieldType());
 
+        if (requestedFieldType == FieldType.DOCUMENT && payload.getMetadataJson() != null) {
+            OrderDocumentConfig requestedDocument = OrderDocumentConfig.parse(payload.getMetadataJson());
+            OrderDocumentConfig previousDocument = OrderDocumentConfig.parse(definition.getMetadataJson());
+            if (hasSavedValues && !requestedDocument.mode().equals(previousDocument.mode()))
+                throw new IllegalStateException("order.document.error.modeLocked");
+            if (requestedDocument.isConsent() && (!previousDocument.isConsent()
+                    || !java.util.Objects.equals(previousDocument.templateId(), requestedDocument.templateId())))
+                validateDocumentConfiguration(payload.getMetadataJson());
+        }
         if (hasSavedValues && requestedFieldType != existingFieldType) {
             throw new IllegalStateException("This field already has saved data and its type cannot be changed.");
         }
-        if (hasSavedValues && payload.getOptions() != null && isOptionFieldType(requestedFieldType)
-                && haveOptionsChanged(fieldId, payload.getOptions())) {
-            throw new IllegalStateException("This field already has saved data and its options cannot be changed.");
+        if (payload.getOptions() != null && isOptionFieldType(requestedFieldType)) {
+            validateOptionChanges(fieldId, payload.getOptions(), hasSavedValues);
         }
 
         if (StringUtils.isNotBlank(payload.getDisplayName())) {
@@ -184,10 +232,15 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         if (payload.getRequired() != null) {
             definition.setRequired(payload.getRequired());
         }
+        boolean wasActive = Boolean.TRUE.equals(definition.getActive());
         if (payload.getActive() != null) {
             definition.setActive(payload.getActive());
         }
-        if (payload.getSortOrder() != null) {
+        if (!Boolean.TRUE.equals(definition.getActive())) {
+            definition.setSortOrder(null);
+        } else if (!wasActive) {
+            definition.setSortOrder(getNextSortOrder(fieldId));
+        } else if (payload.getSortOrder() != null) {
             definition.setSortOrder(Math.max(payload.getSortOrder(), 0));
         }
         if (payload.getDefaultValue() != null) {
@@ -216,8 +269,7 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         definition.setSysUserId(currentUserId);
         definitionDAO.update(definition);
 
-        if (payload.getOptions() != null && isOptionFieldType(parseFieldType(definition.getFieldType()))
-                && !hasSavedValues) {
+        if (payload.getOptions() != null && isOptionFieldType(parseFieldType(definition.getFieldType()))) {
             upsertOptionsForDefinition(definition.getId(), payload.getOptions(), currentUserId);
         }
 
@@ -233,6 +285,7 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         OrderAdditionalFieldDefinition definition = definitionDAO.get(fieldId)
                 .orElseThrow(() -> new IllegalArgumentException("Field definition not found: " + fieldId));
         definition.setActive(false);
+        definition.setSortOrder(null);
         definition.setSysUserId(currentUserId);
         definitionDAO.update(definition);
 
@@ -285,6 +338,10 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
 
         OrderAdditionalFieldOption option = optionDAO.get(optionId)
                 .orElseThrow(() -> new IllegalArgumentException("Option not found: " + optionId));
+
+        if (hasSavedValues(option.getFieldDefinitionId())) {
+            validateSavedOptionIdentity(option, payload);
+        }
 
         if (payload.getOptionKey() != null) {
             String normalizedOptionKey = normalizeOptionKey(payload.getOptionKey(), payload.getOptionLabel());
@@ -367,6 +424,29 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
     public void validateAndPersistSampleValues(String sampleId, Map<String, String> fieldValues,
             Map<String, OrderAdditionalFieldFilePayload> fieldFiles, String currentUserId,
             List<OrderAdditionalFieldPayload> activeFieldCache) {
+        validateAndPersistSampleValues(sampleId, fieldValues, fieldFiles, currentUserId, activeFieldCache,
+                Collections.emptyMap());
+    }
+
+    public static Map<String, String> fixedConditionValues(SampleOrderItem order, Boolean rememberSiteAndRequester) {
+        Map<String, String> context = new HashMap<>();
+        if (order != null) {
+            BeanWrapperImpl properties = new BeanWrapperImpl(order);
+            for (FixedFieldDefault field : FIXED_FIELD_DEFAULTS) {
+                if (properties.isReadableProperty(field.fieldKey)) {
+                    Object value = properties.getPropertyValue(field.fieldKey);
+                    context.put(field.fieldKey, value == null ? "" : value.toString());
+                }
+            }
+        }
+        context.put("rememberSiteAndRequester", Boolean.TRUE.equals(rememberSiteAndRequester) ? "true" : "false");
+        return context;
+    }
+
+    @Override
+    public void validateAndPersistSampleValues(String sampleId, Map<String, String> fieldValues,
+            Map<String, OrderAdditionalFieldFilePayload> fieldFiles, String currentUserId,
+            List<OrderAdditionalFieldPayload> activeFieldCache, Map<String, String> fixedFieldValues) {
         List<OrderAdditionalFieldPayload> activeFields = activeFieldCache;
         if (activeFields == null) {
             activeFields = getFields(false, true);
@@ -396,7 +476,12 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
             }
         }
 
-        Map<String, String> evaluationContext = buildEvaluationContext(activeFields, safeFieldValues);
+        Map<String, String> effectiveValues = new HashMap<>(getSampleValues(sampleId, activeFields));
+        effectiveValues.putAll(safeFieldValues);
+        Map<String, String> evaluationContext = buildEvaluationContext(activeFields, effectiveValues);
+        if (fixedFieldValues != null) {
+            evaluationContext.putAll(fixedFieldValues);
+        }
         for (OrderAdditionalFieldPayload definition : activeFields) {
             FieldType fieldType = parseFieldType(definition.getFieldType());
             FieldMetadata metadata = parseFieldMetadata(definition.getMetadataJson());
@@ -416,6 +501,11 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
             }
 
             if (fieldType == FieldType.DOCUMENT) {
+                if (OrderDocumentConfig.parse(definition.getMetadataJson()).isConsent()) {
+                    if (safeFieldFiles.containsKey(definition.getFieldKey()))
+                        throw new IllegalArgumentException("order.document.error.uploadNotAllowed");
+                    continue;
+                }
                 handleDocumentField(sampleNumericId, definition, metadata, required,
                         safeFieldFiles.get(definition.getFieldKey()), existingFile, currentUserId);
                 existing.ifPresent(valueDAO::delete);
@@ -423,14 +513,22 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
             }
 
             existingFile.ifPresent(fileDAO::delete);
-            if (!safeFieldValues.containsKey(definition.getFieldKey()) && existing.isPresent())
+            boolean valueOmitted = !safeFieldValues.containsKey(definition.getFieldKey());
+            if (valueOmitted && existing.isPresent() && !required) {
                 continue;
-            String rawValue = safeFieldValues.get(definition.getFieldKey());
-            if (StringUtils.isBlank(rawValue) && StringUtils.isNotBlank(definition.getDefaultValue())) {
+            }
+            String rawValue = valueOmitted && existing.isPresent() ? existing.get().getFieldValue()
+                    : safeFieldValues.get(definition.getFieldKey());
+            if (rawValue == null && StringUtils.isNotBlank(definition.getDefaultValue())) {
                 rawValue = definition.getDefaultValue();
             }
 
-            String normalizedValue = normalizeAndValidateValue(definition, rawValue);
+            String normalizedValue = normalizeAndValidateValue(definition, rawValue,
+                    existing.map(SampleOrderAdditionalFieldValue::getFieldValue).orElse(null));
+            if (required && fieldType == FieldType.BOOLEAN && !"true".equals(normalizedValue)) {
+                throw new LIMSRuntimeException(
+                        "Order field is required: " + StringUtils.defaultString(definition.getDisplayName()));
+            }
             if (userFieldOptionResolver.isUserFieldType(definition.getFieldType())
                     && StringUtils.isNotBlank(normalizedValue) && !java.util.Objects.equals(normalizedValue,
                             existing.map(SampleOrderAdditionalFieldValue::getFieldValue).orElse(null))) {
@@ -524,6 +622,50 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<String, OrderAdditionalFieldFilePayload> getReportImageFiles(String sampleId, Set<String> fieldKeys,
+            Map<String, OrderAdditionalFieldFileReference> references, Map<String, String> fieldValues,
+            Map<String, String> fixedFieldValues) {
+        List<OrderAdditionalFieldPayload> fields = getFields(false);
+        Map<String, String> effective = new HashMap<>();
+        if (sampleId != null)
+            effective.putAll(getSampleValues(sampleId, fields));
+        if (fieldValues != null)
+            effective.putAll(fieldValues);
+        Map<String, String> context = buildEvaluationContext(fields, effective);
+        if (fixedFieldValues != null)
+            context.putAll(fixedFieldValues);
+        Map<String, OrderAdditionalFieldFilePayload> result = new java.util.LinkedHashMap<>();
+        for (OrderAdditionalFieldPayload field : fields) {
+            if (Boolean.FALSE.equals(field.getActive()) || !fieldKeys.contains(field.getFieldKey())
+                    || !"DOCUMENT".equals(field.getFieldType())
+                    || !OrderDocumentConfig.canSupplyImage(field.getMetadataJson()))
+                continue;
+            FieldMetadata metadata = parseFieldMetadata(field.getMetadataJson());
+            if (!shouldFieldBeVisible(field, metadata, context))
+                continue;
+            OrderAdditionalFieldFileReference reference = references == null ? null
+                    : references.get(field.getFieldKey());
+            if (reference != null && Boolean.TRUE.equals(reference.getDeleteFile()))
+                continue;
+            OrderAdditionalFieldFilePayload file = null;
+            if (reference != null && StringUtils.isNotBlank(reference.getUploadToken())) {
+                OrderAdditionalFieldFilePayload upload = new OrderAdditionalFieldFilePayload();
+                upload.setUploadToken(reference.getUploadToken());
+                file = resolveDocumentPayload(upload, field);
+            } else if (sampleId != null) {
+                file = getSampleFile(sampleId, field.getFieldKey()).orElse(null);
+            }
+            if (file == null || !file.hasContent() || !("image/png".equalsIgnoreCase(file.getFileType())
+                    || "image/jpeg".equalsIgnoreCase(file.getFileType())))
+                continue;
+            validateDocumentFile(field, metadata, file);
+            result.put(field.getFieldKey(), file);
+        }
+        return result;
+    }
+
+    @Override
     public TemporaryDocumentUploadPayload prepareDocumentUpload(String fieldKey, String fileName, String fileType,
             long fileSize, byte[] content) {
         if (StringUtils.isBlank(fieldKey)) {
@@ -542,6 +684,8 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         filePayload.setFileType(fileType);
         filePayload.setFileSize(fileSize);
         filePayload.setContent(content);
+        if (OrderDocumentConfig.parse(definition.getMetadataJson()).isConsent())
+            throw new IllegalArgumentException("order.document.error.uploadNotAllowed");
         validateDocumentFile(payload, parseFieldMetadata(definition.getMetadataJson()), filePayload);
 
         TemporaryDocumentUploadPayload temporaryPayload = new TemporaryDocumentUploadPayload();
@@ -692,7 +836,7 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         payload.setFieldType(definition.getFieldType());
         payload.setRequired(definition.getRequired());
         payload.setActive(definition.getActive());
-        payload.setSortOrder(definition.getSortOrder());
+        payload.setSortOrder(Boolean.TRUE.equals(definition.getActive()) ? definition.getSortOrder() : null);
         payload.setDefaultValue(definition.getDefaultValue());
         payload.setMaxLength(definition.getMaxLength());
         payload.setMetadataJson(definition.getMetadataJson());
@@ -834,10 +978,15 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         return userFieldOptionResolver.isUserFieldType(fieldType);
     }
 
-    private Integer getNextSortOrder() {
-        List<OrderAdditionalFieldDefinition> existing = definitionDAO.findAll(false);
-        return existing.stream().map(OrderAdditionalFieldDefinition::getSortOrder).filter(value -> value != null)
-                .max(Integer::compareTo).map(max -> max + 1).orElse(1);
+    private Integer getNextSortOrder(Integer excludedFieldId) {
+        int additionalMax = definitionDAO.findAll(true).stream().filter(field -> Boolean.TRUE.equals(field.getActive()))
+                .filter(field -> !java.util.Objects.equals(field.getId(), excludedFieldId))
+                .map(OrderAdditionalFieldDefinition::getSortOrder).filter(value -> value != null)
+                .max(Integer::compareTo).orElse(0);
+        int fixedMax = getFixedFieldConfigs().stream().filter(config -> !Boolean.FALSE.equals(config.getVisible()))
+                .map(OrderFixedFieldConfigPayload::getSortOrder).filter(value -> value != null).max(Integer::compareTo)
+                .orElse(0);
+        return Math.max(additionalMax, fixedMax) + 1;
     }
 
     private Integer getNextOptionSortOrder(Integer fieldId) {
@@ -923,27 +1072,47 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         }
     }
 
-    private boolean haveOptionsChanged(Integer fieldId, List<OrderAdditionalFieldOptionPayload> requestedOptions) {
-        List<String> existing = optionDAO.findByDefinitionId(fieldId, true).stream().filter(option -> option != null)
-                .filter(option -> option.getActive() == null || option.getActive())
-                .sorted((left, right) -> Integer.compare(
-                        left.getSortOrder() == null ? Integer.MAX_VALUE : left.getSortOrder(),
-                        right.getSortOrder() == null ? Integer.MAX_VALUE : right.getSortOrder()))
-                .map(option -> option.getOptionKey() + "|" + StringUtils.trimToEmpty(option.getOptionLabel()))
-                .collect(Collectors.toList());
+    private void validateOptionChanges(Integer fieldId, List<OrderAdditionalFieldOptionPayload> options,
+            boolean hasSavedValues) {
+        Map<Integer, OrderAdditionalFieldOption> existingById = optionDAO.findByDefinitionId(fieldId, true).stream()
+                .collect(Collectors.toMap(OrderAdditionalFieldOption::getId, option -> option));
+        Set<Integer> requestedIds = new HashSet<>();
+        Set<String> requestedKeys = new HashSet<>();
+        for (OrderAdditionalFieldOptionPayload payload : options) {
+            if (payload == null || StringUtils.isBlank(payload.getOptionLabel())) {
+                continue;
+            }
+            String key = normalizeOptionKey(payload.getOptionKey(), payload.getOptionLabel());
+            if (!requestedKeys.add(key)) {
+                throw new IllegalArgumentException("Duplicate option key in request payload: " + key);
+            }
+            if (payload.getId() != null) {
+                OrderAdditionalFieldOption existing = existingById.get(payload.getId());
+                if (existing == null || !fieldId.equals(existing.getFieldDefinitionId())
+                        || !requestedIds.add(payload.getId())) {
+                    throw new IllegalArgumentException("Invalid option for selected field: " + payload.getId());
+                }
+                if (hasSavedValues) {
+                    validateSavedOptionIdentity(existing, payload);
+                }
+            }
+        }
+        if (hasSavedValues && !requestedIds.containsAll(existingById.keySet())) {
+            throw new IllegalStateException(
+                    "This field already has saved data. Deactivate existing options instead of removing them.");
+        }
+    }
 
-        List<String> requested = requestedOptions == null ? Collections.emptyList()
-                : requestedOptions.stream().filter(option -> option != null)
-                        .filter(option -> StringUtils.isNotBlank(option.getOptionLabel()))
-                        .filter(option -> !Boolean.FALSE.equals(option.getActive()))
-                        .sorted((left, right) -> Integer.compare(
-                                left.getSortOrder() == null ? Integer.MAX_VALUE : left.getSortOrder(),
-                                right.getSortOrder() == null ? Integer.MAX_VALUE : right.getSortOrder()))
-                        .map(option -> normalizeOptionKey(option.getOptionKey(), option.getOptionLabel()) + "|"
-                                + StringUtils.trimToEmpty(option.getOptionLabel()))
-                        .collect(Collectors.toList());
-
-        return !existing.equals(requested);
+    private void validateSavedOptionIdentity(OrderAdditionalFieldOption existing,
+            OrderAdditionalFieldOptionPayload payload) {
+        boolean keyChanged = payload.getOptionKey() != null && !existing.getOptionKey()
+                .equals(normalizeOptionKey(payload.getOptionKey(), payload.getOptionLabel()));
+        boolean labelChanged = StringUtils.isNotBlank(payload.getOptionLabel())
+                && !existing.getOptionLabel().equals(payload.getOptionLabel().trim());
+        if (keyChanged || labelChanged) {
+            throw new IllegalStateException(
+                    "This field already has saved data and existing option keys and labels cannot be changed.");
+        }
     }
 
     private void deactivateAllOptions(Integer fieldId, String currentUserId) {
@@ -1057,6 +1226,19 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         }
     }
 
+    private void validateDocumentConfiguration(String metadataJson) {
+        OrderDocumentConfig document = OrderDocumentConfig.parse(metadataJson);
+        if (!document.isConsent())
+            return;
+        var template = reportDefinitionService.getMatch("id", document.templateId());
+        if (template.isEmpty() && ConsentTemplateService.DEFAULT_TEMPLATE_ID.equals(document.templateId()))
+            return;
+        if (template.isEmpty() || !"consent_template".equals(template.get().getCategory()))
+            throw new IllegalArgumentException("consent.template.error.notFound");
+        if (Boolean.FALSE.equals(template.get().getIsActive()))
+            throw new IllegalArgumentException("consent.template.error.inactive");
+    }
+
     private String normalizeMetadataJson(String metadataJson) {
         if (StringUtils.isBlank(metadataJson)) {
             return null;
@@ -1123,9 +1305,13 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
             if (definition == null || StringUtils.isBlank(definition.getFieldKey())) {
                 continue;
             }
-            if (!context.containsKey(definition.getFieldKey())
-                    && StringUtils.isNotBlank(definition.getDefaultValue())) {
-                context.put(definition.getFieldKey(), definition.getDefaultValue());
+            if (context.get(definition.getFieldKey()) == null) {
+                String defaultValue = StringUtils.defaultString(definition.getDefaultValue());
+                context.put(definition.getFieldKey(), defaultValue);
+            }
+            if ("BOOLEAN".equalsIgnoreCase(definition.getFieldType())
+                    && "".equals(context.get(definition.getFieldKey()))) {
+                context.put(definition.getFieldKey(), "false");
             }
         }
 
@@ -1221,7 +1407,8 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         }
     }
 
-    private String normalizeAndValidateValue(OrderAdditionalFieldPayload definition, String rawValue) {
+    private String normalizeAndValidateValue(OrderAdditionalFieldPayload definition, String rawValue,
+            String existingValue) {
         String trimmedValue = StringUtils.trimToNull(rawValue);
         if (trimmedValue == null) {
             return null;
@@ -1251,12 +1438,12 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
             return trimmedValue.toLowerCase();
         case SELECT:
         case RADIO:
-            validateSingleOption(definition, trimmedValue);
+            validateSingleOption(definition, trimmedValue, existingValue);
             return trimmedValue;
         case USER:
             return trimmedValue;
         case MULTISELECT:
-            return normalizeAndValidateMultiSelect(definition, trimmedValue);
+            return normalizeAndValidateMultiSelect(definition, trimmedValue, existingValue);
         case DOCUMENT:
             return null;
         default:
@@ -1355,23 +1542,32 @@ public class OrderAdditionalFieldServiceImpl implements OrderAdditionalFieldServ
         }
     }
 
-    private void validateSingleOption(OrderAdditionalFieldPayload definition, String value) {
+    private void validateSingleOption(OrderAdditionalFieldPayload definition, String value, String existingValue) {
         List<OrderAdditionalFieldOptionPayload> options = definition.getOptions() == null ? Collections.emptyList()
                 : definition.getOptions();
         Set<String> validOptionKeys = options.stream().filter(option -> Boolean.TRUE.equals(option.getActive()))
                 .map(OrderAdditionalFieldOptionPayload::getOptionKey).collect(Collectors.toSet());
 
-        if (!validOptionKeys.contains(value)) {
+        if (!validOptionKeys.contains(value) && !value.equals(StringUtils.trimToNull(existingValue))) {
             throw new IllegalArgumentException(
                     String.format("Invalid option '%s' for field '%s'", value, definition.getFieldKey()));
         }
     }
 
-    private String normalizeAndValidateMultiSelect(OrderAdditionalFieldPayload definition, String value) {
+    private String normalizeAndValidateMultiSelect(OrderAdditionalFieldPayload definition, String value,
+            String existingValue) {
         List<OrderAdditionalFieldOptionPayload> options = definition.getOptions() == null ? Collections.emptyList()
                 : definition.getOptions();
         Set<String> validOptionKeys = options.stream().filter(option -> Boolean.TRUE.equals(option.getActive()))
                 .map(OrderAdditionalFieldOptionPayload::getOptionKey).collect(Collectors.toSet());
+
+        // Retired selections may be retained only on the order that already stored
+        // them.
+        for (String selection : StringUtils.defaultString(existingValue).split(",")) {
+            if (StringUtils.isNotBlank(selection)) {
+                validOptionKeys.add(selection.trim());
+            }
+        }
 
         Set<String> normalizedSelections = new LinkedHashSet<>();
         for (String rawSelection : value.split(",")) {

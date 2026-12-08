@@ -1,3 +1,4 @@
+import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import {
   captureAdditionalFieldBaseline,
   buildAdditionalFieldPatch,
@@ -11,6 +12,7 @@ import "../Style.css";
 import {
   getFromOpenElisServer,
   postToOpenElisServerJsonResponse,
+  postToOpenElisServerFormDataJsonResponse,
   Roles,
 } from "../utils/Utils";
 import {
@@ -29,6 +31,7 @@ import {
   Link,
   FileUploader,
   InlineNotification,
+  InlineLoading,
   Tile,
   RadioButtonGroup,
   RadioButton,
@@ -76,10 +79,13 @@ const parseDocumentFieldValue = (rawValue) => {
     const fileName = String(parsed.fileName || "").trim();
     const fileType = String(parsed.fileType || "").trim();
     const base64Content = String(parsed.base64Content || "").trim();
-    if (!fileName || !base64Content) {
+    if (
+      !fileName ||
+      (!base64Content && !parsed.uploadToken && !parsed.fileId)
+    ) {
       return null;
     }
-    return { fileName, fileType, base64Content };
+    return { ...parsed, fileName, fileType, base64Content };
   } catch (e) {
     return null;
   }
@@ -89,27 +95,10 @@ const encodeDocumentFieldValue = (filePayload) => {
   if (!filePayload) {
     return "";
   }
-  return JSON.stringify({
-    fileName: filePayload.fileName || "",
-    fileType: filePayload.fileType || "",
-    base64Content: filePayload.base64Content || "",
-  });
+  return JSON.stringify(filePayload);
 };
 
-const readFileAsBase64 = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = String(reader.result || "");
-      const [, content = ""] = base64.split(",", 2);
-      resolve(content);
-    };
-    reader.onerror = () =>
-      reject(new Error("Failed to convert selected file to base64"));
-    reader.readAsDataURL(file);
-  });
-
-const AdditionalFieldEditor = ({
+export const AdditionalFieldEditor = ({
   inputId,
   fieldLabel,
   fieldType,
@@ -117,29 +106,47 @@ const AdditionalFieldEditor = ({
   activeOptions,
   fieldMetadata,
   onCommit,
+  testId,
+  fieldKey,
+  analysisId,
+  onUploadStateChange,
   disabled = false,
 }) => {
+  const intl = useIntl();
   const [draftValue, setDraftValue] = useState(value || "");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
+  const documentIdentity = `${analysisId}:${fieldKey}:${testId}`;
+  const identityRef = useRef(documentIdentity);
+  identityRef.current = documentIdentity;
+  const options = getAdditionalFieldOptions(
+    { fieldType, options: activeOptions },
+    value,
+  );
 
   useEffect(() => {
     setDraftValue(value || "");
   }, [value, inputId, fieldType]);
 
   const commitValue = (nextValue = draftValue) => {
-    onCommit(nextValue == null ? "" : nextValue);
+    commitRef.current(nextValue == null ? "" : nextValue);
   };
 
   switch (fieldType) {
     case "DOCUMENT": {
       const currentDocument = parseDocumentFieldValue(draftValue);
-      const acceptedMimeTypes = Array.isArray(fieldMetadata?.document?.accept)
-        ? fieldMetadata.document.accept
-        : [];
+      const acceptedMimeTypes =
+        Array.isArray(fieldMetadata?.document?.accept) &&
+        fieldMetadata.document.accept.length > 0
+          ? fieldMetadata.document.accept
+          : ["application/pdf"];
       const maxSizeMb = Number.parseInt(fieldMetadata?.document?.maxSizeMb, 10);
       const maxBytes =
         Number.isFinite(maxSizeMb) && maxSizeMb > 0
           ? maxSizeMb * 1024 * 1024
-          : null;
+          : 10 * 1024 * 1024;
 
       return (
         <div>
@@ -151,9 +158,10 @@ const AdditionalFieldEditor = ({
           </label>
           <FileUploader
             id={inputId}
-            disabled={disabled}
-            buttonLabel={<FormattedMessage id="label.button.uploadfile" />}
-            filenameStatus={currentDocument ? "complete" : ""}
+            disabled={disabled || uploading}
+            buttonLabel={intl.formatMessage({ id: "label.button.uploadfile" })}
+            iconDescription={intl.formatMessage({ id: "label.button.remove" })}
+            filenameStatus={uploading ? "uploading" : "complete"}
             accept={
               acceptedMimeTypes.length > 0 ? acceptedMimeTypes : undefined
             }
@@ -167,28 +175,78 @@ const AdditionalFieldEditor = ({
               if (!file) {
                 return;
               }
-              if (maxBytes != null && file.size > maxBytes) {
+              if (file.size > maxBytes) {
+                setUploadError("result.document.upload.tooLarge");
                 return;
               }
+              setUploadError("");
+              setUploading(true);
+              onUploadStateChange?.(1);
               try {
-                const base64Content = await readFileAsBase64(file);
+                const form = new FormData();
+                form.append("testId", testId);
+                form.append("analysisId", analysisId);
+                form.append("fieldKey", fieldKey);
+                form.append("file", file);
+                const response = await new Promise((resolve) =>
+                  postToOpenElisServerFormDataJsonResponse(
+                    "/rest/test-additional-fields/files/upload",
+                    form,
+                    resolve,
+                  ),
+                );
+                if (!response?.ok || !response.body?.uploadToken) {
+                  const code = response?.body?.message;
+                  setUploadError(
+                    code?.startsWith("result.document.upload.")
+                      ? code
+                      : "result.document.upload.failed",
+                  );
+                  return;
+                }
+                if (identityRef.current !== documentIdentity) return;
                 const nextPayload = {
-                  fileName: file.name,
-                  fileType: file.type,
-                  base64Content,
+                  uploadToken: response.body.uploadToken,
+                  fileName: response.body.fileName,
+                  fileType: response.body.fileType,
+                  fileSize: response.body.fileSize,
                 };
                 const encoded = encodeDocumentFieldValue(nextPayload);
                 setDraftValue(encoded);
                 commitValue(encoded);
               } catch (error) {
-                console.error(error);
+                setUploadError("result.document.upload.failed");
+              } finally {
+                setUploading(false);
+                onUploadStateChange?.(-1);
               }
             }}
           />
+          {uploading && (
+            <InlineLoading
+              description={intl.formatMessage({
+                id: "result.document.upload.pending",
+              })}
+            />
+          )}
+          {uploadError && (
+            <InlineNotification
+              kind="error"
+              hideCloseButton
+              lowContrast
+              title={intl.formatMessage({ id: "notification.title" })}
+              subtitle={intl.formatMessage({ id: uploadError })}
+            />
+          )}
           {currentDocument?.fileName ? (
             <Link
               style={{ cursor: "pointer" }}
-              onClick={() => openDocumentFieldValue(currentDocument)}
+              onClick={() =>
+                openDocumentFieldValue(currentDocument, {
+                  analysisId,
+                  fieldKey,
+                })
+              }
             >
               {currentDocument.fileName}
             </Link>
@@ -303,12 +361,13 @@ const AdditionalFieldEditor = ({
           <HistoricalUserSelectItem
             fieldType={fieldType}
             value={draftValue}
-            options={activeOptions}
+            options={options}
           />
-          {activeOptions.map((option) => (
+          {options.map((option) => (
             <SelectItem
               key={`${inputId}-${option.optionKey}`}
               value={option.optionKey}
+              disabled={option.active === false}
               text={option.optionLabel || option.optionKey}
             />
           ))}
@@ -331,12 +390,13 @@ const AdditionalFieldEditor = ({
               commitValue(valueSelected);
             }}
           >
-            {activeOptions.map((option) => (
+            {options.map((option) => (
               <RadioButton
                 key={`${inputId}-${option.optionKey}`}
                 id={`${inputId}-${option.optionKey}`}
                 labelText={option.optionLabel || option.optionKey}
                 value={option.optionKey}
+                disabled={option.active === false}
               />
             ))}
           </RadioButtonGroup>
@@ -371,10 +431,11 @@ const AdditionalFieldEditor = ({
             }}
             style={{ width: "100%", minHeight: "5rem" }}
           >
-            {activeOptions.map((option) => (
+            {options.map((option) => (
               <option
                 key={`${inputId}-${option.optionKey}`}
                 value={option.optionKey}
+                disabled={option.active === false}
               >
                 {option.optionLabel || option.optionKey}
               </option>
@@ -1754,6 +1815,7 @@ export function SearchResults(props) {
   const saveStatus = "";
   const [referTest, setReferTest] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingDocumentUploads, setPendingDocumentUploads] = useState(0);
   const [fieldConflicts, setFieldConflicts] = useState([]);
   const [sampleLocations, setSampleLocations] = useState({}); // Track location by analysisId
   const [tubeLabelDraftsByRowId, setTubeLabelDraftsByRowId] = useState({});
@@ -2710,51 +2772,54 @@ export function SearchResults(props) {
     if (isResultRowLocked(rowId)) {
       return;
     }
-    const form = {
-      ...props.results,
-      testResult: [...props.results.testResult],
-    };
-    const row = { ...(form.testResult[rowId] || {}) };
-    const additionalFieldValues = { ...(row.additionalFieldValues || {}) };
+    props.setResultForm((previous) => {
+      const form = {
+        ...previous,
+        testResult: [...previous.testResult],
+      };
+      const row = { ...(form.testResult[rowId] || {}) };
+      const additionalFieldValues = { ...(row.additionalFieldValues || {}) };
 
-    if (fieldType === "MULTISELECT" && Array.isArray(nextValue)) {
-      additionalFieldValues[fieldKey] = nextValue.join(",");
-    } else if (fieldType === "BOOLEAN") {
-      additionalFieldValues[fieldKey] =
-        nextValue === true || nextValue === "true" ? "true" : "false";
-    } else {
-      additionalFieldValues[fieldKey] = nextValue == null ? "" : `${nextValue}`;
-    }
-
-    row.additionalFieldValues = additionalFieldValues;
-    row.additionalFieldShadowValues = { ...additionalFieldValues };
-    if (fieldType === "NUMBER") {
-      const fieldDefinitions = Array.isArray(row.additionalFieldDefinitions)
-        ? row.additionalFieldDefinitions
-        : [];
-      const changedDefinition = fieldDefinitions.find(
-        (definition) => definition?.fieldKey === fieldKey,
-      );
-      if (isTubeSelectorFieldDefinition(changedDefinition)) {
-        const selectedTubeCount = Number.parseInt(nextValue, 10);
-        fieldDefinitions.forEach((definition) => {
-          const activationCount = getTubeActivationCount(definition);
-          if (
-            activationCount > 0 &&
-            (!Number.isFinite(selectedTubeCount) ||
-              selectedTubeCount <= 0 ||
-              activationCount > selectedTubeCount)
-          ) {
-            delete additionalFieldValues[definition.fieldKey];
-          }
-        });
-        row.additionalFieldValues = additionalFieldValues;
-        row.additionalFieldShadowValues = { ...additionalFieldValues };
+      if (fieldType === "MULTISELECT" && Array.isArray(nextValue)) {
+        additionalFieldValues[fieldKey] = nextValue.join(",");
+      } else if (fieldType === "BOOLEAN") {
+        additionalFieldValues[fieldKey] =
+          nextValue === true || nextValue === "true" ? "true" : "false";
+      } else {
+        additionalFieldValues[fieldKey] =
+          nextValue == null ? "" : `${nextValue}`;
       }
-    }
-    row.isModified = "true";
-    form.testResult[rowId] = row;
-    props.setResultForm(form);
+
+      row.additionalFieldValues = additionalFieldValues;
+      row.additionalFieldShadowValues = { ...additionalFieldValues };
+      if (fieldType === "NUMBER") {
+        const fieldDefinitions = Array.isArray(row.additionalFieldDefinitions)
+          ? row.additionalFieldDefinitions
+          : [];
+        const changedDefinition = fieldDefinitions.find(
+          (definition) => definition?.fieldKey === fieldKey,
+        );
+        if (isTubeSelectorFieldDefinition(changedDefinition)) {
+          const selectedTubeCount = Number.parseInt(nextValue, 10);
+          fieldDefinitions.forEach((definition) => {
+            const activationCount = getTubeActivationCount(definition);
+            if (
+              activationCount > 0 &&
+              (!Number.isFinite(selectedTubeCount) ||
+                selectedTubeCount <= 0 ||
+                activationCount > selectedTubeCount)
+            ) {
+              delete additionalFieldValues[definition.fieldKey];
+            }
+          });
+          row.additionalFieldValues = additionalFieldValues;
+          row.additionalFieldShadowValues = { ...additionalFieldValues };
+        }
+      }
+      row.isModified = "true";
+      form.testResult[rowId] = row;
+      return form;
+    });
   };
 
   const handleParentTubeSelectionChange = (rowId, nextBlockName) => {
@@ -3059,9 +3124,7 @@ export function SearchResults(props) {
   const renderAdditionalFieldInput = (data, fieldDefinition) => {
     const fieldType = fieldDefinition?.fieldType || "TEXT";
     const fieldKey = fieldDefinition?.fieldKey;
-    const activeOptions = Array.isArray(fieldDefinition?.options)
-      ? fieldDefinition.options.filter((option) => option?.active !== false)
-      : [];
+    const activeOptions = fieldDefinition?.options || [];
     const fieldValue =
       data?.additionalFieldValues &&
       Object.prototype.hasOwnProperty.call(data.additionalFieldValues, fieldKey)
@@ -3083,6 +3146,12 @@ export function SearchResults(props) {
         value={fieldValue || ""}
         activeOptions={activeOptions}
         fieldMetadata={fieldMetadata}
+        testId={data.testId}
+        fieldKey={fieldKey}
+        analysisId={data.analysisId}
+        onUploadStateChange={(delta) =>
+          setPendingDocumentUploads((count) => count + delta)
+        }
         disabled={isResultItemLocked(data)}
         onCommit={(nextValue) =>
           handleAdditionalFieldChange(data.id, fieldKey, fieldType, nextValue)
@@ -3764,7 +3833,7 @@ export function SearchResults(props) {
 
   const handleSave = (values) => {
     console.debug("handleSave:" + values);
-    if (resultEntryLocked || isSubmitting) {
+    if (resultEntryLocked || isSubmitting || pendingDocumentUploads > 0) {
       return;
     }
 
@@ -4100,7 +4169,9 @@ export function SearchResults(props) {
         message:
           resp?.code === "RESULT_FIELD_SNAPSHOT_REQUIRED"
             ? intl.formatMessage({ id: "result.entry.conflict.reload" })
-            : resp?.message || intl.formatMessage({ id: "error.save.msg" }),
+            : resp?.message?.startsWith("result.document.upload.")
+              ? intl.formatMessage({ id: resp.message })
+              : resp?.message || intl.formatMessage({ id: "error.save.msg" }),
         kind: NotificationKinds.error,
       });
     }
@@ -4283,7 +4354,10 @@ export function SearchResults(props) {
                 onClick={handleSave}
                 style={{ marginTop: "16px" }}
                 disabled={
-                  resultEntryLocked || !hasEditableResult || isSubmitting
+                  resultEntryLocked ||
+                  !hasEditableResult ||
+                  isSubmitting ||
+                  pendingDocumentUploads > 0
                 }
               >
                 <FormattedMessage id="label.button.save" />

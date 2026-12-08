@@ -112,6 +112,8 @@ public class AnalysisDocumentReadbackTest {
             ReflectionTestUtils.setField(service, "valueDAO", dao);
             var controller = new TestAdditionalFieldRestController();
             ReflectionTestUtils.setField(controller, "testAdditionalFieldService", service);
+            ReflectionTestUtils.setField(controller, "documentAccess",
+                    org.mockito.Mockito.mock(TestDocumentAccessService.class));
             return MockMvcBuilders.standaloneSetup(controller).build()
                     .perform(get("/rest/test-additional-fields/files/{analysisId}/{fieldKey}", analysisId, fieldKey)
                             .param("download", String.valueOf(download)).session(new MockHttpSession()))

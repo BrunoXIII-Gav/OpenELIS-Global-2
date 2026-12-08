@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataset>
+    <system_user lastupdated="2026-12-01 10:00:00" id="1"
+        login_name="registrar" first_name="Registration" last_name="User"
+        is_active="Y" is_employee="Y" />
+    <system_user lastupdated="2026-12-01 10:00:00" id="2"
+        login_name="editor" first_name="Editing" last_name="User"
+        is_active="Y" is_employee="Y" />
+    <system_user lastupdated="2026-12-01 10:00:00" id="3"
+        login_name="legacy-editor" first_name="Historical" last_name="User"
+        is_active="Y" is_employee="Y" />
+    <person lastupdated="2026-12-01 10:00:00" id="10" />
+    <person lastupdated="2026-12-01 10:00:00" id="11" />
+    <person lastupdated="2026-12-01 10:00:00" id="12" />
+    <person lastupdated="2026-12-01 10:00:00" id="13" />
+    <person lastupdated="2026-12-01 10:00:00" id="14" />
+    <person lastupdated="2026-12-01 10:00:00" id="15" />
+    <patient lastupdated="2026-12-01 10:00:00" id="10"
+        person_id="10" national_id="5425" is_merged="false" />
+    <patient lastupdated="2026-12-01 10:00:00" id="11"
+        person_id="11" national_id="5426" is_merged="false" />
+    <patient lastupdated="2026-12-01 10:00:00" id="12"
+        person_id="12" is_merged="false" />
+    <patient lastupdated="2026-12-01 10:00:00" id="13"
+        person_id="13" is_merged="true" merged_into_patient_id="10" />
+    <patient lastupdated="2026-12-01 10:00:00" id="14"
+        person_id="14" is_merged="false" />
+    <patient lastupdated="2026-12-01 10:00:00" id="15"
+        person_id="15" is_merged="false" />
+    <sample_human lastupdated="2026-12-01 10:00:00" id="100"
+        samp_id="50" patient_id="12" />
+    <reference_tables lastupdated="2026-12-01 10:00:00"
+        id="1" name="PATIENT" />
+    <reference_tables lastupdated="2026-12-01 10:00:00"
+        id="2" name="PERSON" />
+    <history id="1" sys_user_id="1" reference_id="15"
+        reference_table="1" timestamp="2026-12-01 10:00:00" activity="I" />
+    <history id="2" sys_user_id="3" reference_id="15"
+        reference_table="2" timestamp="2026-12-03 10:00:00" activity="U" />
+    <audit_event id="created10" module="patient"
+        entity_name="Patient" entity_id="10" action="I" actor_id="1"
+        actor_name="registrar" occurred_at="2026-12-01 10:00:00" />
+    <audit_event id="edited10" module="patient"
+        entity_name="PatientAdditionalFieldValue" entity_id="500"
+        patient_id="10" action="U" actor_id="2" actor_name="editor"
+        occurred_at="2026-12-02 10:00:00" />
+    <audit_event id="created11" module="patient"
+        entity_name="Patient" entity_id="11" action="I" actor_id="1"
+        actor_name="registrar" occurred_at="2026-12-01 10:00:00" />
+    <audit_event id="created15" module="patient"
+        entity_name="Patient" entity_id="15" action="I" actor_id="1"
+        actor_name="registrar" occurred_at="2026-12-01 10:00:00" />
+    <audit_event id="professional10" module="provider"
+        entity_name="Person" entity_id="10" action="U" actor_id="3"
+        actor_name="legacy-editor" source="POST /rest/provider/10"
+        occurred_at="2026-12-04 10:00:00" />
+    <audit_event id="result10" module="result"
+        entity_name="Analysis" entity_id="900" patient_id="10" action="U"
+        field="value" actor_id="3" actor_name="legacy-editor"
+        occurred_at="2026-12-04 10:00:00" />
+</dataset>

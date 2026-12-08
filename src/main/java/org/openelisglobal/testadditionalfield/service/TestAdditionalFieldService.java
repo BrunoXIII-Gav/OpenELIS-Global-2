@@ -32,8 +32,8 @@ public interface TestAdditionalFieldService {
     Map<String, String> getAnalysisValuesForFields(String analysisId,
             List<TestAdditionalFieldPayload> fieldDefinitions);
 
-    TemporaryDocumentUploadPayload prepareDocumentUpload(String testId, String fieldKey, String fileName,
-            String fileType, long fileSize, byte[] content);
+    TemporaryDocumentUploadPayload prepareDocumentUpload(String analysisId, String testId, String fieldKey,
+            String fileName, String fileType, long fileSize, byte[] content);
 
     Optional<TemporaryDocumentUploadPayload> getTemporaryDocumentUpload(String uploadToken);
 

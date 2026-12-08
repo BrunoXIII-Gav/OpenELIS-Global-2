@@ -30,22 +30,25 @@ public class TemporaryDocumentUploadServiceImpl implements TemporaryDocumentUplo
         }
 
         HttpSession session = getCurrentSession();
-        pruneExpiredEntries(session);
-        Map<String, Map<String, TemporaryDocumentUploadPayload>> uploadsByScope = getUploadsByScope(session);
-        Map<String, TemporaryDocumentUploadPayload> scopedUploads = uploadsByScope.computeIfAbsent(scope,
-                ignored -> new HashMap<>());
+        synchronized (session) {
+            pruneExpiredEntries(session);
+            Map<String, Map<String, TemporaryDocumentUploadPayload>> uploadsByScope = getUploadsByScope(session);
+            Map<String, TemporaryDocumentUploadPayload> scopedUploads = uploadsByScope.computeIfAbsent(scope,
+                    ignored -> new HashMap<>());
 
-        TemporaryDocumentUploadPayload stored = new TemporaryDocumentUploadPayload();
-        stored.setUploadToken(UUID.randomUUID().toString());
-        stored.setFileName(payload.getFileName());
-        stored.setFileType(payload.getFileType());
-        stored.setFileSize(payload.getFileSize());
-        stored.setUploadedAt(new Timestamp(System.currentTimeMillis()));
-        stored.setContent(payload.getContent());
+            TemporaryDocumentUploadPayload stored = new TemporaryDocumentUploadPayload();
+            stored.setUploadToken(UUID.randomUUID().toString());
+            stored.setFileName(payload.getFileName());
+            stored.setFileType(payload.getFileType());
+            stored.setFileSize(payload.getFileSize());
+            stored.setUploadedAt(new Timestamp(System.currentTimeMillis()));
+            stored.setContent(payload.getContent());
+            stored.setContextKey(payload.getContextKey());
 
-        scopedUploads.put(stored.getUploadToken(), stored);
-        session.setAttribute(SESSION_ATTRIBUTE, uploadsByScope);
-        return copy(stored, false);
+            scopedUploads.put(stored.getUploadToken(), stored);
+            session.setAttribute(SESSION_ATTRIBUTE, uploadsByScope);
+            return copy(stored, false);
+        }
     }
 
     @Override
@@ -55,20 +58,34 @@ public class TemporaryDocumentUploadServiceImpl implements TemporaryDocumentUplo
         }
 
         HttpSession session = getCurrentSession();
-        pruneExpiredEntries(session);
-        Map<String, Map<String, TemporaryDocumentUploadPayload>> uploadsByScope = getUploadsByScope(session);
-        Map<String, TemporaryDocumentUploadPayload> scopedUploads = uploadsByScope.get(scope);
-        if (scopedUploads == null) {
-            return Optional.empty();
+        synchronized (session) {
+            pruneExpiredEntries(session);
+            Map<String, Map<String, TemporaryDocumentUploadPayload>> uploadsByScope = getUploadsByScope(session);
+            Map<String, TemporaryDocumentUploadPayload> scopedUploads = uploadsByScope.get(scope);
+            if (scopedUploads == null) {
+                return Optional.empty();
+            }
+            TemporaryDocumentUploadPayload payload = scopedUploads.get(uploadToken);
+            return payload == null ? Optional.empty() : Optional.of(copy(payload, true));
         }
-        TemporaryDocumentUploadPayload payload = scopedUploads.get(uploadToken);
-        return payload == null ? Optional.empty() : Optional.of(copy(payload, true));
     }
 
     private HttpSession getCurrentSession() {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder
                 .currentRequestAttributes();
         return attributes.getRequest().getSession(true);
+    }
+
+    @Override
+    public void remove(String scope, String uploadToken) {
+        HttpSession session = getCurrentSession();
+        synchronized (session) {
+            Map<String, Map<String, TemporaryDocumentUploadPayload>> all = getUploadsByScope(session);
+            Map<String, TemporaryDocumentUploadPayload> scoped = all.get(scope);
+            if (scoped != null)
+                scoped.remove(uploadToken);
+            session.setAttribute(SESSION_ATTRIBUTE, all);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -118,6 +135,7 @@ public class TemporaryDocumentUploadServiceImpl implements TemporaryDocumentUplo
         copy.setFileType(source.getFileType());
         copy.setFileSize(source.getFileSize());
         copy.setUploadedAt(source.getUploadedAt());
+        copy.setContextKey(source.getContextKey());
         if (includeContent) {
             copy.setContent(source.getContent());
         }

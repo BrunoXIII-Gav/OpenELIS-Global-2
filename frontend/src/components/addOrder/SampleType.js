@@ -1,3 +1,10 @@
+import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
+import {
+  buildSampleConditionContext,
+  getSampleFieldValue,
+  isSampleAdditionalFieldVisible,
+  isSampleAdditionalFieldRequired,
+} from "../utils/sampleFieldRules";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import {
   Checkbox,
@@ -666,11 +673,19 @@ const SampleType = (props) => {
     };
   }, []);
   const renderAdditionalField = (field) => {
+    const context = buildSampleConditionContext(
+      sampleTypeTests.additionalFields || [],
+      sampleXml.additionalFieldValues,
+    );
+    if (!isSampleAdditionalFieldVisible(field, context)) return null;
     const fieldType = (field.fieldType || "TEXT").toUpperCase();
     const fieldKey = field.fieldKey;
-    const value = sampleXml.additionalFieldValues?.[fieldKey] || "";
-    const options = field.options || [];
-    const required = Boolean(field.required);
+    const value = getSampleFieldValue(field, sampleXml.additionalFieldValues);
+    const options = getAdditionalFieldOptions(
+      field,
+      isExistingSample ? value : "",
+    );
+    const required = isSampleAdditionalFieldRequired(field, context);
     const fieldLabel = field.displayName || field.fieldKey;
     if (fieldType === "BOOLEAN") {
       return (
@@ -718,6 +733,7 @@ const SampleType = (props) => {
               key={`additional_field_option_${fieldKey}_${optionIndex}`}
               text={option.optionLabel}
               value={option.optionKey}
+              disabled={option.active === false}
             />
           ))}
         </Select>
@@ -738,6 +754,7 @@ const SampleType = (props) => {
               id={`additional_field_${index}_${fieldKey}_${optionIndex}`}
               labelText={option.optionLabel}
               checked={selectedValues.has(option.optionKey)}
+              disabled={option.active === false}
               onChange={(event) =>
                 handleAdditionalMultiSelectOption(
                   fieldKey,

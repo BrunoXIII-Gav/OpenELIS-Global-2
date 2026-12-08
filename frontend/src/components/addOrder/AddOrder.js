@@ -1,4 +1,11 @@
-import { evaluateConditions } from "../utils/fieldConditions";
+import ConsentDownloadButton from "./ConsentDownloadButton";
+import {
+  buildOrderConditionContext,
+  getOrderFieldValue,
+  isOrderFieldRequired,
+  isOrderFieldVisible,
+  parseOrderFieldMetadata as parseFieldMetadata,
+} from "../utils/orderFieldRules";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
@@ -29,7 +36,13 @@ import { FormattedMessage, useIntl } from "react-intl";
 import { ConfigurationContext } from "../layout/Layout";
 import config from "../../config.json";
 
+const REQUESTER_LAYOUT_DEFAULTS = [
+  { fieldKey: "requesterSearch", sortOrder: 75 },
+  { fieldKey: "requesterProfileFields", sortOrder: 161 },
+];
+
 const DEFAULT_FIXED_FIELD_ORDER = [
+  ...REQUESTER_LAYOUT_DEFAULTS,
   { fieldKey: "priority", sortOrder: 10 },
   { fieldKey: "requestDate", sortOrder: 20 },
   { fieldKey: "requestTime", sortOrder: 30 },
@@ -52,11 +65,9 @@ const DEFAULT_FIXED_FIELD_ORDER = [
   { fieldKey: "rememberSiteAndRequester", sortOrder: 200 },
 ];
 
-const DEFAULT_CONDITION_LOGIC = "ALL";
 const DEFAULT_DOCUMENT_MAX_SIZE_MB = 5;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 const RETIRED_PROVIDER_FIXED_FIELDS = new Set(["providercmp", "providerrne"]);
-const REQUESTER_PROFILE_FIELD_SORT_ORDER_BASE = 160;
 const DEFAULT_ORDER_PRIORITIES = [
   { id: "ROUTINE", value: "ROUTINE" },
   { id: "STAT", value: "STAT" },
@@ -402,77 +413,17 @@ const AddOrder = (props) => {
     return providerIdentifier;
   };
 
-  const parseFieldMetadata = (field) => {
-    if (!field?.metadataJson) {
-      return {};
-    }
-    try {
-      return JSON.parse(field.metadataJson);
-    } catch (_error) {
-      return {};
-    }
-  };
-
-  const getDynamicConditionContext = () => {
-    const sampleOrderItems = orderFormValues?.sampleOrderItems || {};
-    return {
-      ...(sampleOrderItems.additionalFieldValues || {}),
-      ...(sampleOrderItems.providerProfileFieldValues || {}),
-      priority: sampleOrderItems.priority,
-      requestDate: sampleOrderItems.requestDate,
-      requestTime: sampleOrderItems.requestTime,
-      receivedDateForDisplay: sampleOrderItems.receivedDateForDisplay,
-      receivedTime: sampleOrderItems.receivedTime,
-      nextVisitDate: sampleOrderItems.nextVisitDate,
-      referringSiteName: sampleOrderItems.referringSiteName,
-      referringSiteDepartmentId: sampleOrderItems.referringSiteDepartmentId,
-      provisionalClinicalDiagnosis:
-        sampleOrderItems.provisionalClinicalDiagnosis,
-      providerFirstName: sampleOrderItems.providerFirstName,
-      providerLastName: sampleOrderItems.providerLastName,
-      providerCmp: sampleOrderItems.providerCmp,
-      providerRne: sampleOrderItems.providerRne,
-      providerDni: sampleOrderItems.providerDni,
-      providerWorkPhone: sampleOrderItems.providerWorkPhone,
-      providerFax: sampleOrderItems.providerFax,
-      providerEmail: sampleOrderItems.providerEmail,
-      paymentOptionSelection: sampleOrderItems.paymentOptionSelection,
-      testLocationCode: sampleOrderItems.testLocationCode,
-      otherLocationCode: sampleOrderItems.otherLocationCode,
-      rememberSiteAndRequester: orderFormValues?.rememberSiteAndRequester
-        ? "true"
-        : "false",
-    };
-  };
-
-  const isDynamicFieldVisible = (field) => {
-    if (!field || !field.fieldKey || field.active === false) {
-      return false;
-    }
-    const metadata = parseFieldMetadata(field);
-    const rules = metadata?.rules || {};
-    return evaluateConditions(
-      rules.visibleWhen,
-      rules.logic || DEFAULT_CONDITION_LOGIC,
-      getDynamicConditionContext(),
+  const getDynamicConditionContext = () =>
+    buildOrderConditionContext(
+      orderFormValues?.sampleOrderItems,
+      orderFormValues,
     );
-  };
 
-  const isDynamicFieldRequired = (field) => {
-    if (field?.required) {
-      return true;
-    }
-    const metadata = parseFieldMetadata(field);
-    const rules = metadata?.rules || {};
-    if (!Array.isArray(rules.requiredWhen) || rules.requiredWhen.length === 0) {
-      return false;
-    }
-    return evaluateConditions(
-      rules.requiredWhen,
-      rules.logic || DEFAULT_CONDITION_LOGIC,
-      getDynamicConditionContext(),
-    );
-  };
+  const isDynamicFieldVisible = (field) =>
+    isOrderFieldVisible(field, getDynamicConditionContext());
+
+  const isDynamicFieldRequired = (field) =>
+    isOrderFieldRequired(field, getDynamicConditionContext());
 
   const handleAdditionalFieldValueChange = (fieldKey, value) => {
     setOrderFormValues({
@@ -722,11 +673,25 @@ const AddOrder = (props) => {
     }
 
     const fieldType = (field.fieldType || "TEXT").toUpperCase();
-    const currentValue =
-      orderFormValues.sampleOrderItems.additionalFieldValues?.[field.fieldKey];
-    const hasValue = currentValue !== undefined && currentValue !== null;
-    const value = hasValue ? currentValue : field.defaultValue || "";
-    const options = (field.options || []).filter((option) => option.active);
+    const value = getOrderFieldValue(
+      field,
+      orderFormValues.sampleOrderItems.additionalFieldValues,
+    );
+    const savedSelections = new Set(
+      String(
+        orderFormValues.sampleOrderItems.additionalFieldValues?.[
+          field.fieldKey
+        ] || "",
+      )
+        .split(",")
+        .map((selection) => selection.trim())
+        .filter(Boolean),
+    );
+    const options = (field.options || []).filter(
+      (option) =>
+        option.active ||
+        (isModifyOrder && savedSelections.has(option.optionKey)),
+    );
     const required = isDynamicFieldRequired(field);
     const readonly = isFieldReadonly(field.fieldKey);
     const fieldMetadata = parseFieldMetadata(field);
@@ -839,7 +804,8 @@ const AddOrder = (props) => {
           <Column key={field.fieldKey} lg={16} md={8} sm={4}>
             <Checkbox
               id={`order-dynamic-${field.fieldKey}`}
-              labelText={field.displayName}
+              labelText={label}
+              required={required}
               checked={String(value).toLowerCase() === "true"}
               onChange={(_event, { checked }) =>
                 handleAdditionalFieldValueChange(
@@ -878,6 +844,7 @@ const AddOrder = (props) => {
                   key={`${field.fieldKey}-${option.optionKey}`}
                   value={option.optionKey}
                   text={option.optionLabel}
+                  disabled={!option.active}
                 />
               ))}
             </Select>
@@ -900,7 +867,7 @@ const AddOrder = (props) => {
                   id={`order-dynamic-${field.fieldKey}-${option.optionKey}`}
                   labelText={option.optionLabel}
                   value={option.optionKey}
-                  disabled={readonly}
+                  disabled={readonly || !option.active}
                 />
               ))}
             </RadioButtonGroup>
@@ -930,7 +897,7 @@ const AddOrder = (props) => {
                       checked,
                     )
                   }
-                  disabled={readonly}
+                  disabled={readonly || !option.active}
                 />
               ))}
             </div>
@@ -938,6 +905,42 @@ const AddOrder = (props) => {
         );
       }
       case "DOCUMENT":
+        if (documentConfig.mode === "CONSENT") {
+          return (
+            <Column key={field.fieldKey} lg={16} md={8} sm={4}>
+              <div>{label}</div>
+              <ConsentDownloadButton
+                orderFormValues={orderFormValues}
+                samples={props.consentSamples || samples || []}
+                patientId={isModifyOrder ? props.patientId : undefined}
+                fieldKey={field.fieldKey}
+                templateId={documentConfig.templateId}
+                label={documentConfig.buttonLabel}
+                disabled={readonly || !documentConfig.templateId}
+                onDownloaded={(token) =>
+                  setOrderFormValues((previous) => ({
+                    ...previous,
+                    sampleOrderItems: {
+                      ...previous.sampleOrderItems,
+                      additionalFieldConsentTokens: {
+                        ...previous.sampleOrderItems
+                          .additionalFieldConsentTokens,
+                        [field.fieldKey]: token,
+                      },
+                    },
+                  }))
+                }
+              />
+              {orderFormValues.sampleOrderItems.additionalFieldConsentTokens?.[
+                field.fieldKey
+              ] && (
+                <p>
+                  <FormattedMessage id="order.document.download.completed" />
+                </p>
+              )}
+            </Column>
+          );
+        }
         return (
           <Column key={field.fieldKey} lg={16} md={8} sm={4}>
             <div style={{ marginBottom: "0.5rem" }}>{label}</div>
@@ -1034,9 +1037,13 @@ const AddOrder = (props) => {
   const getEffectiveFixedFieldConfigs = () => {
     const configs = orderFormValues?.sampleOrderItems?.fixedFieldConfigs;
     if (Array.isArray(configs) && configs.length > 0) {
-      return configs.filter(
-        (config) => !isRetiredProviderFixedField(config?.fieldKey),
-      );
+      return [
+        ...configs,
+        ...REQUESTER_LAYOUT_DEFAULTS.filter(
+          (fallback) =>
+            !configs.some((config) => config.fieldKey === fallback.fieldKey),
+        ),
+      ].filter((config) => !isRetiredProviderFixedField(config?.fieldKey));
     }
     return DEFAULT_FIXED_FIELD_ORDER.filter(
       (config) => !isRetiredProviderFixedField(config?.fieldKey),
@@ -1059,7 +1066,9 @@ const AddOrder = (props) => {
         : normalizeProviderProfileFieldValue(field.currentValue);
     const options = (field.options || []).filter((option) => option.active);
     const required = field.required === true;
-    const readonly = isProviderFieldLocked(field.fieldKey);
+    const readonly =
+      isProviderFieldLocked(field.fieldKey) ||
+      isFieldReadonly("requesterProfileFields");
     const label = (
       <>
         {field.displayName}
@@ -1227,40 +1236,12 @@ const AddOrder = (props) => {
         sortOrder: Number(field?.sortOrder ?? 0),
       }));
 
-    const requesterProfileFields = (
-      orderFormValues?.sampleOrderItems?.providerProfileFields || []
-    )
-      .filter(
-        (field) =>
-          field &&
-          field.active !== false &&
-          field.systemField !== true &&
-          field.showInOrderEntry === true &&
-          field.fieldKey,
-      )
-      .map((field, index) => ({
-        type: "requesterProfile",
-        field,
-        sortOrder: REQUESTER_PROFILE_FIELD_SORT_ORDER_BASE + (index + 1) / 100,
-      }));
-
-    const staticFields = [
-      { type: "static", fieldKey: "requesterSearch", sortOrder: 75 },
-    ];
-
     const typeRank = {
       fixed: 0,
-      static: 1,
-      requesterProfile: 2,
       custom: 2,
     };
 
-    return [
-      ...fixedFields,
-      ...staticFields,
-      ...requesterProfileFields,
-      ...customFields,
-    ].sort((left, right) => {
+    return [...fixedFields, ...customFields].sort((left, right) => {
       if (left.sortOrder !== right.sortOrder) {
         return left.sortOrder - right.sortOrder;
       }
@@ -1272,13 +1253,9 @@ const AddOrder = (props) => {
       }
 
       const leftKey =
-        left.type === "custom" || left.type === "requesterProfile"
-          ? left.field.fieldKey
-          : left.fieldKey;
+        left.type === "custom" ? left.field.fieldKey : left.fieldKey;
       const rightKey =
-        right.type === "custom" || right.type === "requesterProfile"
-          ? right.field.fieldKey
-          : right.fieldKey;
+        right.type === "custom" ? right.field.fieldKey : right.fieldKey;
       return String(leftKey || "").localeCompare(String(rightKey || ""));
     });
   };
@@ -1294,8 +1271,12 @@ const AddOrder = (props) => {
         value={buildRequesterDisplayValue()}
         onSelect={handleProviderSelectOptions}
         onChange={clearProviderId}
-        disabled={isOrderReadOnly || isProviderSelectionLocked}
-        readOnly={isOrderReadOnly || isProviderSelectionLocked}
+        disabled={
+          isFieldReadonly("requesterSearch") || isProviderSelectionLocked
+        }
+        readOnly={
+          isFieldReadonly("requesterSearch") || isProviderSelectionLocked
+        }
         label={
           <>
             <FormattedMessage id="order.search.requester.label" />
@@ -1319,6 +1300,27 @@ const AddOrder = (props) => {
 
   const renderFixedOrderField = (fieldKey) => {
     switch (fieldKey) {
+      case "requesterSearch":
+        return renderRequesterSearchField();
+      case "requesterProfileFields":
+        return (
+          <React.Fragment key={fieldKey}>
+            {(orderFormValues?.sampleOrderItems?.providerProfileFields || [])
+              .filter(
+                (field) =>
+                  field &&
+                  field.active !== false &&
+                  field.systemField !== true &&
+                  field.showInOrderEntry === true &&
+                  field.fieldKey,
+              )
+              .sort(
+                (left, right) =>
+                  Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0),
+              )
+              .map(renderProviderProfileField)}
+          </React.Fragment>
+        );
       case "priority":
         return (
           <Column key={fieldKey} lg={16} md={8} sm={4}>
@@ -1828,12 +1830,6 @@ const AddOrder = (props) => {
   const renderOrderedOrderField = (descriptor) => {
     if (descriptor.type === "custom") {
       return renderDynamicField(descriptor.field);
-    }
-    if (descriptor.type === "requesterProfile") {
-      return renderProviderProfileField(descriptor.field);
-    }
-    if (descriptor.type === "static") {
-      return renderRequesterSearchField();
     }
     return renderFixedOrderField(descriptor.fieldKey);
   };
