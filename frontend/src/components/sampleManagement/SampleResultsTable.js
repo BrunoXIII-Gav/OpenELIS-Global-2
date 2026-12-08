@@ -1,3 +1,4 @@
+import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import React, {
   useMemo,
@@ -38,6 +39,12 @@ import {
   postToOpenElisServerJsonResponse,
 } from "../utils/Utils";
 import "./SampleResultsTable.css";
+import {
+  buildSampleConditionContext,
+  isSampleAdditionalFieldVisible,
+  isSampleAdditionalFieldRequired,
+} from "../utils/sampleFieldRules";
+
 const ORDER_FIXED_FIELD_LABEL_MESSAGE_IDS = {
   priority: "sample.management.order.fixed.priority",
   requestDate: "sample.management.order.fixed.requestDate",
@@ -1344,19 +1351,27 @@ function SampleResultsTable({
       : Array.isArray(additionalFieldsBySampleId[row.id])
         ? additionalFieldsBySampleId[row.id]
         : originalRow?.additionalFields || [];
-    const effectiveAdditionalFieldValues = {
-      ...(originalRow?.additionalFieldValues || {}),
-      ...(additionalFieldValuesBySampleId[row.id] || {}),
-    };
+    const effectiveAdditionalFieldValues = buildSampleConditionContext(
+      additionalFields,
+      {
+        ...(originalRow?.additionalFieldValues || {}),
+        ...(additionalFieldValuesBySampleId[row.id] || {}),
+      },
+    );
+    const sampleConditionContext = effectiveAdditionalFieldValues;
     const getAdditionalFieldDisplaySection = (field) =>
       String(field?.displaySection || "RECEPTION")
         .trim()
         .toUpperCase();
     const collectionAdditionalFields = additionalFields.filter(
-      (field) => getAdditionalFieldDisplaySection(field) === "COLLECTION",
+      (field) =>
+        getAdditionalFieldDisplaySection(field) === "COLLECTION" &&
+        isSampleAdditionalFieldVisible(field, sampleConditionContext),
     );
     const receptionAdditionalFields = additionalFields.filter(
-      (field) => getAdditionalFieldDisplaySection(field) !== "COLLECTION",
+      (field) =>
+        getAdditionalFieldDisplaySection(field) !== "COLLECTION" &&
+        isSampleAdditionalFieldVisible(field, sampleConditionContext),
     );
     const isAdditionalFieldIncomplete = (field) => {
       const fieldKey = resolveAdditionalFieldKey(field);
@@ -1734,7 +1749,7 @@ function SampleResultsTable({
                           field.fieldType || "TEXT"
                         ).toUpperCase();
                         const fieldKey = resolveAdditionalFieldKey(field);
-                        const fieldLabel = field.displayName || field.fieldKey;
+                        const fieldLabel = `${field.displayName || field.fieldKey}${isSampleAdditionalFieldRequired(field, sampleConditionContext) ? " *" : ""}`;
                         const fieldValue =
                           effectiveAdditionalFieldValues?.[fieldKey] ??
                           effectiveAdditionalFieldValues?.[
@@ -1742,23 +1757,31 @@ function SampleResultsTable({
                           ] ??
                           "";
                         const fieldId = `sample_mgmt_collection_additional_${row.id}_${fieldKey}_${idx}`;
-                        const options = field.options || [];
+                        const options = getAdditionalFieldOptions(
+                          field,
+                          fieldValue,
+                        );
+
                         if (fieldType === "BOOLEAN") {
                           return (
-                            <Checkbox
+                            <div
                               key={fieldId}
-                              id={fieldId}
-                              labelText={fieldLabel}
-                              checked={fieldValue === "true"}
-                              disabled={rowReadOnly}
-                              onChange={(e) =>
-                                updateAdditionalFieldValue(
-                                  row.id,
-                                  fieldKey,
-                                  e.target.checked ? "true" : "false",
-                                )
-                              }
-                            />
+                              className="sample-mgmt-checkbox-field"
+                            >
+                              <Checkbox
+                                id={fieldId}
+                                labelText={fieldLabel}
+                                checked={fieldValue === "true"}
+                                disabled={rowReadOnly}
+                                onChange={(e) =>
+                                  updateAdditionalFieldValue(
+                                    row.id,
+                                    fieldKey,
+                                    e.target.checked ? "true" : "false",
+                                  )
+                                }
+                              />
+                            </div>
                           );
                         }
                         if (
@@ -1797,6 +1820,7 @@ function SampleResultsTable({
                                   key={`${fieldId}_option_${optionIdx}`}
                                   text={option.optionLabel}
                                   value={option.optionKey}
+                                  disabled={option.active === false}
                                 />
                               ))}
                             </Select>
@@ -1830,7 +1854,9 @@ function SampleResultsTable({
                                   id={`${fieldId}_multi_${optionIdx}`}
                                   labelText={option.optionLabel}
                                   checked={selectedValues.has(option.optionKey)}
-                                  disabled={rowReadOnly}
+                                  disabled={
+                                    rowReadOnly || option.active === false
+                                  }
                                   onChange={(e) =>
                                     updateAdditionalMultiSelectOption(
                                       row.id,
@@ -1881,10 +1907,6 @@ function SampleResultsTable({
                             id={fieldId}
                             labelText={fieldLabel}
                             type={htmlInputType}
-                            size="lg"
-                            style={{
-                              minHeight: "52px",
-                            }}
                             value={fieldValue}
                             disabled={rowReadOnly}
                             onChange={(e) =>
@@ -1992,7 +2014,7 @@ function SampleResultsTable({
                 {visibleReceptionAdditionalFields.map((field, idx) => {
                   const fieldType = (field.fieldType || "TEXT").toUpperCase();
                   const fieldKey = resolveAdditionalFieldKey(field);
-                  const fieldLabel = field.displayName || field.fieldKey;
+                  const fieldLabel = `${field.displayName || field.fieldKey}${isSampleAdditionalFieldRequired(field, sampleConditionContext) ? " *" : ""}`;
                   const fieldValue =
                     effectiveAdditionalFieldValues?.[fieldKey] ??
                     effectiveAdditionalFieldValues?.[
@@ -2000,23 +2022,25 @@ function SampleResultsTable({
                     ] ??
                     "";
                   const fieldId = `sample_mgmt_additional_${row.id}_${fieldKey}_${idx}`;
-                  const options = field.options || [];
+                  const options = getAdditionalFieldOptions(field, fieldValue);
+
                   if (fieldType === "BOOLEAN") {
                     return (
-                      <Checkbox
-                        key={fieldId}
-                        id={fieldId}
-                        labelText={fieldLabel}
-                        checked={fieldValue === "true"}
-                        disabled={rowReadOnly}
-                        onChange={(e) =>
-                          updateAdditionalFieldValue(
-                            row.id,
-                            fieldKey,
-                            e.target.checked ? "true" : "false",
-                          )
-                        }
-                      />
+                      <div key={fieldId} className="sample-mgmt-checkbox-field">
+                        <Checkbox
+                          id={fieldId}
+                          labelText={fieldLabel}
+                          checked={fieldValue === "true"}
+                          disabled={rowReadOnly}
+                          onChange={(e) =>
+                            updateAdditionalFieldValue(
+                              row.id,
+                              fieldKey,
+                              e.target.checked ? "true" : "false",
+                            )
+                          }
+                        />
+                      </div>
                     );
                   }
                   if (
@@ -2055,6 +2079,7 @@ function SampleResultsTable({
                             key={`${fieldId}_option_${optionIdx}`}
                             text={option.optionLabel}
                             value={option.optionKey}
+                            disabled={option.active === false}
                           />
                         ))}
                       </Select>
@@ -2088,7 +2113,7 @@ function SampleResultsTable({
                             id={`${fieldId}_multi_${optionIdx}`}
                             labelText={option.optionLabel}
                             checked={selectedValues.has(option.optionKey)}
-                            disabled={rowReadOnly}
+                            disabled={rowReadOnly || option.active === false}
                             onChange={(e) =>
                               updateAdditionalMultiSelectOption(
                                 row.id,
@@ -2139,10 +2164,6 @@ function SampleResultsTable({
                       id={fieldId}
                       labelText={fieldLabel}
                       type={htmlInputType}
-                      size="lg"
-                      style={{
-                        minHeight: "52px",
-                      }}
                       value={fieldValue}
                       disabled={rowReadOnly}
                       onChange={(e) =>

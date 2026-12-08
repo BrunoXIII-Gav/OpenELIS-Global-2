@@ -12,11 +12,15 @@ jest.mock("../common/AutoComplete", () => () => null);
 jest.mock("../common/CustomDatePicker", () => () => null);
 jest.mock("../common/CustomTimePicker", () => () => null);
 
-const renderOrder = (isModifyOrder = false) => {
+const renderOrder = (isModifyOrder = false, sampleOrderItems = {}) => {
   const Wrapper = () => {
     const [values, setValues] = useState(() => ({
       ...createSampleOrderFormValues(),
       newAccessionNumber: "",
+      sampleOrderItems: {
+        ...createSampleOrderFormValues().sampleOrderItems,
+        ...sampleOrderItems,
+      },
     }));
     return (
       <IntlProvider locale="en" messages={messages}>
@@ -64,6 +68,52 @@ beforeEach(() => {
   });
 });
 
+test.each(["SELECT", "RADIO", "MULTISELECT"])(
+  "%s retains retired selections on existing orders and hides them on new orders",
+  (fieldType) => {
+    const sampleOrderItems = {
+      additionalFields: [
+        {
+          fieldKey: "selection",
+          displayName: "Selection",
+          fieldType,
+          options: [
+            {
+              optionKey: "old",
+              optionLabel: "Historical choice",
+              active: false,
+            },
+            { optionKey: "new", optionLabel: "New choice", active: true },
+            {
+              optionKey: "retired",
+              optionLabel: "Other retired choice",
+              active: false,
+            },
+          ],
+        },
+      ],
+      additionalFieldValues: { selection: "old" },
+    };
+    getFromOpenElisServer.mockImplementation((url, callback) => {
+      callback(url === "/rest/SamplePatientEntry" ? { sampleOrderItems } : []);
+    });
+    const view = renderOrder(true, sampleOrderItems);
+    const historical =
+      fieldType === "SELECT"
+        ? view.getByRole("option", { name: "Historical choice" })
+        : view.getByLabelText("Historical choice");
+    expect(historical.disabled).toBe(true);
+    expect(
+      fieldType === "SELECT" ? historical.selected : historical.checked,
+    ).toBe(true);
+    expect(view.queryByText("Other retired choice")).toBeNull();
+    view.unmount();
+    const newOrder = renderOrder(false, sampleOrderItems);
+    expect(newOrder.queryByText("Historical choice")).toBeNull();
+    expect(newOrder.getByText("New choice")).toBeDefined();
+  },
+);
+
 test("new orders hide the laboratory number and Generate without requesting a proposal", () => {
   const view = renderOrder();
   expect(view.container.querySelector("#labNo")).toBeNull();
@@ -87,3 +137,41 @@ test("the existing modify-order generation path remains available", () => {
     expect.any(Function),
   );
 });
+
+test.each([false, true])(
+  "checkbox required state follows rules (modify: %p)",
+  (isModifyOrder) => {
+    const sampleOrderItems = {
+      additionalFields: [
+        { fieldKey: "genomic", displayName: "Genomic", fieldType: "BOOLEAN" },
+        {
+          fieldKey: "consent",
+          displayName: "Consent",
+          fieldType: "BOOLEAN",
+          metadataJson: JSON.stringify({
+            rules: {
+              requiredWhen: [{ fieldKey: "genomic", operator: "isTrue" }],
+            },
+          }),
+        },
+      ],
+      additionalFieldValues: { genomic: "false", consent: "false" },
+    };
+    getFromOpenElisServer.mockImplementation((url, callback) => {
+      callback(url === "/rest/SamplePatientEntry" ? { sampleOrderItems } : []);
+    });
+    const view = renderOrder(isModifyOrder, sampleOrderItems);
+    const consent = view.container.querySelector("#order-dynamic-consent");
+    const label = view.container.querySelector(
+      'label[for="order-dynamic-consent"]',
+    );
+    expect(consent.required).toBe(false);
+    expect(label.textContent).toBe("Consent");
+    fireEvent.click(view.getByLabelText("Genomic"));
+    expect(consent.required).toBe(true);
+    expect(label.textContent).toBe("Consent*");
+    fireEvent.click(view.getByLabelText("Genomic"));
+    expect(consent.required).toBe(false);
+    expect(label.textContent).toBe("Consent");
+  },
+);

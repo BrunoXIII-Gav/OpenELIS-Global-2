@@ -1,5 +1,5 @@
 import React from "react";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
 import SampleResultsTable from "./SampleResultsTable";
 import messages from "../../languages/es.json";
@@ -34,7 +34,6 @@ const sample = (id, options, values = {}) => ({
   externalId: `LNG63-${id}`,
   sampleTypeId: "47",
   sampleType: "Sangre",
-  cugCode: `13.${id}`,
   editable: true,
   canRead: true,
   canComplete: true,
@@ -91,12 +90,84 @@ const selector = (container, id) =>
 const optionIds = (select) =>
   Array.from(select.options).map((entry) => entry.value);
 
+test.each(["RECEPTION", "COLLECTION"])(
+  "%s retains a retired sample choice and hides other inactive choices",
+  (displaySection) => {
+    const item = sample("54", [], { responsable: "old" });
+    item.additionalFields = [
+      {
+        ...field([
+          { optionKey: "old", optionLabel: "Historical choice", active: false },
+          option("new", "New choice"),
+          {
+            optionKey: "retired",
+            optionLabel: "Other retired choice",
+            active: false,
+          },
+        ]),
+        fieldType: "SELECT",
+        displaySection,
+      },
+    ];
+    const view = show([item]);
+    const historical = view.getByRole("option", { name: "Historical choice" });
+    expect(historical.disabled).toBe(true);
+    expect(historical.selected).toBe(true);
+    expect(view.queryByText("Other retired choice")).toBeNull();
+  },
+);
+
 test("sample-specific candidates are not replaced by the general directory", () => {
   const { container } = show([
     sample("54", [option("113", "Usuario habilitado")]),
   ]);
   expect(optionIds(selector(container, "54"))).toEqual(["", "113"]);
 });
+
+test.each(["RECEPTION", "COLLECTION"])(
+  "%s conditions show and hide a dependent field without changing a sibling sample",
+  (displaySection) => {
+    const first = sample("54", [option("113", "Eligible")], {
+      procedure: "routine",
+    });
+    const second = sample("55", [option("113", "Eligible")], {
+      procedure: "routine",
+    });
+    const fields = [
+      {
+        id: 8,
+        fieldKey: "procedure",
+        fieldType: "SELECT",
+        displayName: "Procedure",
+        displaySection,
+        options: [option("routine", "Routine"), option("lavage", "Lavage")],
+      },
+      {
+        ...field([option("113", "Eligible")]),
+        displaySection,
+        metadataJson: JSON.stringify({
+          rules: {
+            visibleWhen: [
+              { fieldKey: "procedure", operator: "equals", value: "lavage" },
+            ],
+          },
+        }),
+      },
+    ];
+    first.additionalFields = fields;
+    second.additionalFields = fields;
+    const { container } = show([first, second]);
+    expect(container.querySelector('select[id*="54_responsable_"]')).toBeNull();
+    const procedure = container.querySelector('select[id*="54_procedure_"]');
+    fireEvent.change(procedure, { target: { value: "lavage" } });
+    expect(
+      container.querySelector('select[id*="54_responsable_"]'),
+    ).toBeTruthy();
+    expect(container.querySelector('select[id*="55_responsable_"]')).toBeNull();
+    fireEvent.change(procedure, { target: { value: "routine" } });
+    expect(container.querySelector('select[id*="54_responsable_"]')).toBeNull();
+  },
+);
 
 test("an empty eligible list remains empty even when the general directory contains users", () => {
   const { container } = show([sample("54", [])]);

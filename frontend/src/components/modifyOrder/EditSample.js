@@ -1,3 +1,10 @@
+import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
+import {
+  buildSampleConditionContext,
+  getSampleFieldValue,
+  isSampleAdditionalFieldVisible,
+  isSampleAdditionalFieldRequired,
+} from "../utils/sampleFieldRules";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
@@ -268,11 +275,16 @@ const EditSample = (props) => {
     });
   };
   const renderExistingSampleAdditionalField = (sample, field) => {
+    const context = buildSampleConditionContext(
+      sample.additionalFields || [],
+      sample.additionalFieldValues,
+    );
+    if (!isSampleAdditionalFieldVisible(field, context)) return null;
     const fieldType = (field.fieldType || "TEXT").toUpperCase();
     const fieldKey = field.fieldKey;
-    const value = sample.additionalFieldValues?.[fieldKey] || "";
-    const options = field.options || [];
-    const required = Boolean(field.required);
+    const value = getSampleFieldValue(field, sample.additionalFieldValues);
+    const options = getAdditionalFieldOptions(field, value);
+    const required = isSampleAdditionalFieldRequired(field, context);
     const fieldLabel = field.displayName || field.fieldKey;
     const fieldId = `edit_sample_additional_${sample.sampleItemId}_${fieldKey}`;
     if (fieldType === "BOOLEAN") {
@@ -326,6 +338,7 @@ const EditSample = (props) => {
               key={`edit_sample_additional_option_${fieldKey}_${optionIndex}`}
               text={option.optionLabel}
               value={option.optionKey}
+              disabled={option.active === false}
             />
           ))}
         </Select>
@@ -346,6 +359,7 @@ const EditSample = (props) => {
               id={`${fieldId}_${optionIndex}`}
               labelText={option.optionLabel}
               checked={selectedValues.has(option.optionKey)}
+              disabled={option.active === false}
               onChange={(event) =>
                 handleAdditionalMultiSelectOption(
                   sample.sampleItemId,

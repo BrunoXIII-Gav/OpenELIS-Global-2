@@ -44,6 +44,7 @@ import org.openelisglobal.patient.util.PatientUtil;
 import org.openelisglobal.patientidentity.valueholder.PatientIdentity;
 import org.openelisglobal.patientidentitytype.util.PatientIdentityTypeMap;
 import org.openelisglobal.sample.bean.SampleTypeAdditionalFieldPayload;
+import org.openelisglobal.sample.service.SampleAdditionalFieldRules;
 import org.openelisglobal.sample.service.SampleService;
 import org.openelisglobal.sample.service.SampleTypeAdditionalFieldService;
 import org.openelisglobal.sample.valueholder.Sample;
@@ -247,18 +248,7 @@ public class PatientDashBoardProvider {
         Map<String, String> additionalFieldValues = valuesBySampleItemId.computeIfAbsent(sampleItemId,
                 id -> sampleTypeAdditionalFieldService.getFieldValuesForSampleItem(sampleTypeId, id));
 
-        for (SampleTypeAdditionalFieldPayload fieldDefinition : fieldDefinitions) {
-            if (!Boolean.TRUE.equals(fieldDefinition.getRequired())) {
-                continue;
-            }
-            String value = additionalFieldValues == null ? null
-                    : additionalFieldValues.get(fieldDefinition.getFieldKey());
-            if (StringUtils.isBlank(value)) {
-                return false;
-            }
-        }
-
-        return true;
+        return SampleAdditionalFieldRules.complete(fieldDefinitions, additionalFieldValues);
     }
 
     private LocalDate resolveDashboardStartDate(String startDate) {

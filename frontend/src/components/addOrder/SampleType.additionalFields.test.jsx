@@ -180,6 +180,108 @@ describe("SampleType additional fields", () => {
       callback([]);
     });
   });
+
+  test("new samples offer only active choices and save the newly selected option", async () => {
+    const originalGet = getFromOpenElisServer.getMockImplementation();
+    getFromOpenElisServer.mockImplementation((url, callback) => {
+      if (url === "/rest/sample-type-tests?sampleType=1")
+        callback({
+          sampleTypeId: "1",
+          tests: [],
+          panels: [],
+          additionalFields: [
+            {
+              id: 10,
+              fieldKey: "procedure",
+              displayName: "Procedure",
+              fieldType: "SELECT",
+              active: true,
+              options: [
+                {
+                  optionKey: "old",
+                  optionLabel: "Retired choice",
+                  active: false,
+                },
+                { optionKey: "new", optionLabel: "New choice", active: true },
+              ],
+            },
+          ],
+        });
+      else originalGet(url, callback);
+    });
+    const view = renderComponent();
+    fireEvent.change(view.container.querySelector("#sampleId_0"), {
+      target: { value: "1" },
+    });
+    await wait(() => expect(view.getByText("New choice")).toBeTruthy());
+    expect(view.queryByText("Retired choice")).toBeNull();
+    fireEvent.change(view.getByLabelText("Procedure"), {
+      target: { value: "new" },
+    });
+    await wait(() =>
+      expect(view.props.sampleTypeObject).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sampleXML: expect.objectContaining({
+            additionalFieldValues: { procedure: "new" },
+          }),
+        }),
+      ),
+    );
+  });
+
+  test("new sample conditions react to procedure changes and mark a visible field required", async () => {
+    const originalGet = getFromOpenElisServer.getMockImplementation();
+    const rule = [
+      { fieldKey: "procedure", operator: "equals", value: "lavage" },
+    ];
+    getFromOpenElisServer.mockImplementation((url, callback) => {
+      if (url === "/rest/sample-type-tests?sampleType=1")
+        callback({
+          sampleTypeId: "1",
+          tests: [],
+          panels: [],
+          additionalFields: [
+            {
+              id: 10,
+              fieldKey: "procedure",
+              displayName: "Procedure",
+              fieldType: "SELECT",
+              active: true,
+              options: [
+                { optionKey: "lavage", optionLabel: "Lavage", active: true },
+                { optionKey: "other", optionLabel: "Other", active: true },
+              ],
+            },
+            {
+              id: 11,
+              fieldKey: "detail",
+              displayName: "Detail",
+              fieldType: "TEXT",
+              active: true,
+              metadataJson: JSON.stringify({
+                rules: { visibleWhen: rule, requiredWhen: rule },
+              }),
+            },
+          ],
+        });
+      else originalGet(url, callback);
+    });
+    const view = renderComponent();
+    fireEvent.change(view.container.querySelector("#sampleId_0"), {
+      target: { value: "1" },
+    });
+    await wait(() => expect(view.getByLabelText("Procedure")).toBeTruthy());
+    expect(view.queryByLabelText(/Detail/)).toBeNull();
+    fireEvent.change(view.getByLabelText("Procedure"), {
+      target: { value: "lavage" },
+    });
+    await wait(() => expect(view.getByLabelText(/Detail/).required).toBe(true));
+    fireEvent.change(view.getByLabelText("Procedure"), {
+      target: { value: "other" },
+    });
+    await wait(() => expect(view.queryByLabelText(/Detail/)).toBeNull());
+  });
+
   test("loads and applies additional fields defaults for selected sample type", async () => {
     const { container, props } = renderComponent();
     await wait(() => {

@@ -53,4 +53,23 @@ describe("additional result document preview", () => {
     expect(window.open).not.toHaveBeenCalled();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
+
+  it("opens temporary and persisted files without decoding bytes in the browser", () => {
+    openDocumentFieldValue({ uploadToken: "token-1" });
+    expect(window.open).toHaveBeenLastCalledWith(
+      expect.stringContaining("/files/temp/token-1?download=false"),
+      "_blank",
+      "noopener,noreferrer",
+    );
+    openDocumentFieldValue(
+      { fileId: "saved" },
+      { analysisId: "78", fieldKey: "report" },
+    );
+    expect(window.open).toHaveBeenLastCalledWith(
+      expect.stringContaining("/files/78/report?download=false"),
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
 });
