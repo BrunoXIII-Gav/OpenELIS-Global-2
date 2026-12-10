@@ -17,6 +17,8 @@ import org.openelisglobal.test.valueholder.TestSection;
 import org.openelisglobal.typeofsample.valueholder.TypeOfSample;
 
 public interface AnalysisService extends BaseObjectService<Analysis, String> {
+    List<Analysis> getCurrentAnalysesBySampleId(String sampleId);
+
     void getData(Analysis analysis);
 
     Analysis getAnalysisById(String analysisId);

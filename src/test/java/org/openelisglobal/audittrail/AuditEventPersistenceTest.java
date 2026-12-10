@@ -237,6 +237,40 @@ public class AuditEventPersistenceTest {
     }
 
     @Test
+    public void updatesSelectAndTextResultsTogetherWithoutReentrantFlush() {
+        actor(151);
+        Integer[] fieldId = new Integer[1];
+        transaction(session -> {
+            TestAdditionalFieldDefinition field = definition("repeat_selection", "Repeat selection");
+            field.setFieldType("SELECT");
+            fieldId[0] = (Integer) session.save(field);
+            for (String key : List.of("negative", "positive")) {
+                var option = new org.openelisglobal.testadditionalfield.valueholder.TestAdditionalFieldOption();
+                option.setFieldDefinitionId(fieldId[0]);
+                option.setOptionKey(key);
+                option.setOptionLabel(key.equals("negative") ? "Negative" : "Positive");
+                option.setSortOrder(key.equals("negative") ? 1 : 2);
+                option.setActive(true);
+                option.setSysUserId("151");
+                session.save(option);
+            }
+        });
+        Integer selection = insertValue(151, fieldId[0], "negative", 151);
+        Integer comment = insertValue(151, secondField, "first attempt", 151);
+        actor(152);
+        transaction(session -> {
+            session.get(AnalysisAdditionalFieldValue.class, selection).setFieldValue("positive");
+            session.get(AnalysisAdditionalFieldValue.class, comment).setFieldValue("repeat attempt");
+            session.flush();
+        });
+        assertEquals(2, history(selection).size());
+        assertEquals("Negative", history(selection).get(1).getOldDisplayValue());
+        assertEquals("Positive", history(selection).get(1).getNewDisplayValue());
+        assertEquals("negative", history(selection).get(1).getOldValue());
+        assertEquals("repeat attempt", history(comment).get(1).getNewValue());
+    }
+
+    @Test
     public void protectsLedgerAgainstOrmDeletion() {
         Integer id = insertValue(105, secondField, "kept", 51);
         AuditEvent event = history(id).get(0);

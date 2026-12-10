@@ -674,6 +674,18 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
             : ""}
         </TableCell>
       );
+    } else if (cell.info.header === "testName") {
+      const item = data.find((entry) => String(entry.id) === String(row.id));
+      return (
+        <TableCell key={cell.id}>
+          {cell.value}
+          {item?.repeatRequested && (
+            <Tag type="blue" size="sm">
+              <FormattedMessage id="analysis.repeat.pending" />
+            </Tag>
+          )}
+        </TableCell>
+      );
     } else if (cell.info.header === "countOfOrdersEntered" && cell.value) {
       return (
         <TableCell key={cell.id}>

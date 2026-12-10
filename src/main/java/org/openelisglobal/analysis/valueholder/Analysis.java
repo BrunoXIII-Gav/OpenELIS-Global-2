@@ -66,6 +66,7 @@ public class Analysis extends BaseObject<String> implements NoteObject {
     private String deliveredBy;
     private String deliveryCorrectionReason;
     private String amendsAnalysisId;
+    private String repeatOfAnalysisId;
     private String amendmentReason;
     private String isReportable;
     private Date soSendReadyDate = null;
@@ -271,6 +272,14 @@ public class Analysis extends BaseObject<String> implements NoteObject {
     }
 
     /** The delivered analysis this one corrects; null for a first issue. */
+    public String getRepeatOfAnalysisId() {
+        return repeatOfAnalysisId;
+    }
+
+    public void setRepeatOfAnalysisId(String repeatOfAnalysisId) {
+        this.repeatOfAnalysisId = repeatOfAnalysisId;
+    }
+
     public String getAmendsAnalysisId() {
         return amendsAnalysisId;
     }

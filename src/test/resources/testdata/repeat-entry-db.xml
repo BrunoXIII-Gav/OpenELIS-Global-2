@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Overrides for the shared logbook fixture; loaded with REFRESH in disposable PostgreSQL only. -->
+<dataset>
+    <localization id="1" lastupdated="2025-01-01 00:00:00"/>
+    <localization id="2" lastupdated="2025-01-01 00:00:00"/>
+    <localization id="3" lastupdated="2025-01-01 00:00:00"/>
+    <localization id="4" lastupdated="2025-01-01 00:00:00"/>
+    <status_of_sample id="1" name="Not Tested" code="1" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="2" name="Test Canceled" code="2" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="3" name="Technical Acceptance" code="3" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="4" name="Technical Rejected" code="4" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="5" name="Biologist Rejection" code="5" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="6" name="Finalized" code="6" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="7" name="NonConforming" code="7" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="8" name="Sample Rejected" code="8" status_type="ANALYSIS" is_active="Y"/>
+    <status_of_sample id="9" name="Test Entered" code="9" status_type="ORDER" is_active="Y"/>
+    <status_of_sample id="10" name="Testing Started" code="10" status_type="ORDER" is_active="Y"/>
+    <status_of_sample id="11" name="Testing finished" code="11" status_type="ORDER" is_active="Y"/>
+    <panel id="1" lastupdated="2025-01-01 00:00:00"/>
+    <panel id="2" lastupdated="2025-01-01 00:00:00"/>
+    <test id="1" direct_sample_usage_enabled="true" result_display_config_json='{&quot;active&quot;:false}'/>
+    <test_result id="1" tst_rslt_type="R"/>
+    <sample_item id="601" quantity="10" remaining_quantity="5" collector="Test collector"/>
+    <analysis id="1" status_id="5" status="5" sample_used_quantity="5"/>
+</dataset>

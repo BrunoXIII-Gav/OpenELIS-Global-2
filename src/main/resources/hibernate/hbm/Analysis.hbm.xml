@@ -81,6 +81,10 @@
             type="java.lang.String">
             <column name="DELIVERY_CORRECTION_REASON" length="255" />
         </property>
+        <property name="repeatOfAnalysisId"
+            type="org.openelisglobal.hibernate.resources.usertype.LIMSStringNumberUserType">
+            <column name="REPEAT_OF_ANALYSIS_ID" precision="10" scale="0" />
+        </property>
         <property name="amendsAnalysisId"
             type="org.openelisglobal.hibernate.resources.usertype.LIMSStringNumberUserType">
             <column name="AMENDS_ANALYSIS_ID" precision="10" scale="0" />

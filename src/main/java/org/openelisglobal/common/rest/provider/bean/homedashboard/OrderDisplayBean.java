@@ -12,6 +12,15 @@ public class OrderDisplayBean {
 
     private String labNumber;
     private String testName;
+    private boolean repeatRequested;
+
+    public boolean isRepeatRequested() {
+        return repeatRequested;
+    }
+
+    public void setRepeatRequested(boolean repeatRequested) {
+        this.repeatRequested = repeatRequested;
+    }
 
     private String userFirstName;
 

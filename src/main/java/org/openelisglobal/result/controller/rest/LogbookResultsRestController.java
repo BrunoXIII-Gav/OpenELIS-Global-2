@@ -752,7 +752,9 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
         if (analysis == null) {
             throw new AccessDeniedException("The selected result does not exist");
         }
-        if (resultService.getResultsByAnalysis(analysis).isEmpty()) {
+        if ((resultItem.isRepeatRequested() && SpringContext.getBean(IStatusService.class)
+                .matches(analysis.getStatusId(), AnalysisStatus.BiologistRejected))
+                || resultService.getResultsByAnalysis(analysis).isEmpty()) {
             return "enter";
         }
         return analysisService.patientReportHasBeenDone(analysis) ? "correct" : "update";
@@ -1844,7 +1846,8 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
     }
 
     protected boolean analysisShouldBeUpdated(TestResultItem testResultItem, Result result, boolean supportReferrals) {
-        return result != null && !GenericValidator.isBlankOrNull(result.getValue())
+        return (result != null && !GenericValidator.isBlankOrNull(result.getValue()))
+                || hasEnteredAdditionalFieldResult(testResultItem)
                 || (supportReferrals && ResultUtil.isReferred(testResultItem))
                 || ResultUtil.isForcedToAcceptance(testResultItem) || testResultItem.isShadowRejected();
     }
@@ -1873,7 +1876,8 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
 
         if (newResult) {
             analysis.setEnteredDate(DateUtil.getNowAsTimestamp());
-            analysis.setRevision("1");
+            if (analysis.getRepeatOfAnalysisId() == null)
+                analysis.setRevision("1");
         } else if (newAnalysisInLoop) {
             analysis.setRevision(String.valueOf(Integer.parseInt(analysis.getRevision()) + 1));
         }
