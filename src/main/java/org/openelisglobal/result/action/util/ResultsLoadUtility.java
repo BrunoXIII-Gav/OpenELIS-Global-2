@@ -561,6 +561,8 @@ public class ResultsLoadUtility {
             applyDependencyContextToResultItem(resultItem, dependencyContext, analysis);
             applyParentSampleUsageContextToResultItem(resultItem, analysis);
             applyTubeLabelContextToResultItem(resultItem, analysis);
+            SpringContext.getBean(org.openelisglobal.analysis.service.AnalysisRepeatService.class)
+                    .preparePendingResult(resultItem, analysis);
             resultItem.setNationalId(nationalId);
             testResultList.add(resultItem);
 

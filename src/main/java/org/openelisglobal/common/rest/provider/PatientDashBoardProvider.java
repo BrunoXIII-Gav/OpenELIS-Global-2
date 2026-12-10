@@ -481,6 +481,10 @@ public class PatientDashBoardProvider {
         return unprintedAnalyses;
     }
 
+    private boolean isRepeatRequested(Analysis analysis) {
+        return iStatusService.matches(analysis.getStatusId(), AnalysisStatus.BiologistRejected);
+    }
+
     private List<OrderDisplayBean> convertAnalysesToOrderBean(List<Analysis> analyses) {
         return convertAnalysesToOrderBean(analyses, false);
     }
@@ -495,6 +499,7 @@ public class PatientDashBoardProvider {
                 if (analysis != null) {
                     OrderDisplayBean orderBean = new OrderDisplayBean();
                     orderBean.setId(analysis.getId());
+                    orderBean.setRepeatRequested(isRepeatRequested(analysis));
                     Sample sample = analysis.getSampleItem() != null ? analysis.getSampleItem().getSample() : null;
 
                     if (sample != null) {
@@ -782,7 +787,8 @@ public class PatientDashBoardProvider {
                 case AWAITING_RESULTS:
                     String notStartedForSamplesId = iStatusService.getStatusID(AnalysisStatus.NotStarted);
                     long awaitingResultRows = standardFlowAnalysesInRange.stream()
-                            .filter(a -> a.getStatusId().equals(notStartedForSamplesId) && a.getSampleItem() != null)
+                            .filter(a -> (a.getStatusId().equals(notStartedForSamplesId) || isRepeatRequested(a))
+                                    && a.getSampleItem() != null)
                             .filter(a -> {
                                 return isSampleItemCompleteForDashboard(a.getSampleItem(), additionalFieldsBySampleType,
                                         additionalFieldValuesBySampleItem);
@@ -982,7 +988,7 @@ public class PatientDashBoardProvider {
             String awaitingId = iStatusService.getStatusID(AnalysisStatus.NotStarted);
             standardFlowAnalysesInRange.forEach(a -> {
                 SampleItem si = a.getSampleItem();
-                if (a.getStatusId().equals(awaitingId) && si != null) {
+                if ((a.getStatusId().equals(awaitingId) || isRepeatRequested(a)) && si != null) {
                     if (isSampleItemCompleteForDashboard(si, additionalFieldsBySampleType,
                             additionalFieldValuesBySampleItem)) {
                         filteredAnalyses.add(a);

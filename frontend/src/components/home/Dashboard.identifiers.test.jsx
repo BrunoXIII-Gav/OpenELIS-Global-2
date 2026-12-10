@@ -205,3 +205,15 @@ test("a failed patient request shows an error and retry instead of silently repo
     view.queryByText(messages["dashboard.patientsWithoutOrders.loadError"]),
   ).toBeNull();
 });
+
+test("pending repeats remain visible with their repeat label and result-entry link", async () => {
+  rows[0].repeatRequested = true;
+  const view = openPanel("dashboard.awaiting.results.label");
+  await wait(() =>
+    expect(view.getByText(messages["analysis.repeat.pending"])).toBeTruthy(),
+  );
+  expect(view.container.querySelector("tbody").textContent).toContain("Test");
+  expect(
+    view.getByText("LNG0000000000078").closest("a").getAttribute("href"),
+  ).toBe("/result?type=order&doRange=false&accessionNumber=LNG0000000000078");
+});

@@ -143,7 +143,8 @@ public class ResultsUpdateDataSet implements IResultSaveService {
     private boolean isUpdated(TestResultItem item) {
         return item.getIsModified() && (ResultUtil.areResults(item) || ResultUtil.areNotes(item)
                 || ResultUtil.isReferred(item) || ResultUtil.isForcedToAcceptance(item) || ResultUtil.isRejected(item)
-                || hasSampleUsageUpdate(item) || hasTubeLabelUpdate(item));
+                || !item.getAdditionalFieldValues().isEmpty() || hasSampleUsageUpdate(item)
+                || hasTubeLabelUpdate(item));
     }
 
     private boolean hasSampleUsageUpdate(TestResultItem item) {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+    <changeSet id="107-analysis-repeat-attempt" author="codex">
+        <addColumn schemaName="clinlims" tableName="analysis">
+            <column name="repeat_of_analysis_id" type="numeric(10,0)"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="analysis"
+            baseColumnNames="repeat_of_analysis_id" referencedTableSchemaName="clinlims"
+            referencedTableName="analysis" referencedColumnNames="id"
+            constraintName="analysis_repeat_source_fk"/>
+        <addUniqueConstraint schemaName="clinlims" tableName="analysis"
+            columnNames="repeat_of_analysis_id" constraintName="analysis_repeat_source_unique"/>
+        <rollback>
+            <dropUniqueConstraint schemaName="clinlims" tableName="analysis" constraintName="analysis_repeat_source_unique"/>
+            <dropForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="analysis" constraintName="analysis_repeat_source_fk"/>
+            <dropColumn schemaName="clinlims" tableName="analysis" columnName="repeat_of_analysis_id"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

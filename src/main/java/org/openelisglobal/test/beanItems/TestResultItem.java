@@ -237,6 +237,25 @@ public class TestResultItem implements ResultItem, Serializable {
     private Map<String, String> tubeLabels = new HashMap<>();
     private List<String> tubeLabelBlocks = new ArrayList<>();
     private boolean failedValidation = false;
+    private boolean repeatRequested;
+    private String repeatOfAnalysisId;
+
+    public boolean isRepeatRequested() {
+        return repeatRequested;
+    }
+
+    public void setRepeatRequested(boolean repeatRequested) {
+        this.repeatRequested = repeatRequested;
+    }
+
+    public String getRepeatOfAnalysisId() {
+        return repeatOfAnalysisId;
+    }
+
+    public void setRepeatOfAnalysisId(String repeatOfAnalysisId) {
+        this.repeatOfAnalysisId = repeatOfAnalysisId;
+    }
+
     private boolean nonconforming = false;
     private String testSortOrder = null;
     private boolean isReflexGroup = false;

@@ -205,7 +205,7 @@ public class ResultValidationServiceImpl implements ResultValidationService {
 
                 currentSampleId = analysisSampleId;
 
-                List<Analysis> analysisList = analysisService.getAnalysesBySampleId(currentSampleId);
+                List<Analysis> analysisList = analysisService.getCurrentAnalysesBySampleId(currentSampleId);
 
                 for (Analysis analysis : analysisList) {
                     if (!sampleFinishedStatus.contains(Integer.parseInt(analysis.getStatusId()))) {

@@ -41,6 +41,19 @@ public class ResultsUpdateDataSetTest {
     }
 
     @Test
+    public void additionalOnlyRepeatIsAResultUpdateEvenWithoutPrimaryResultOrSampleUsage() {
+        ResultsUpdateDataSet dataSet = new ResultsUpdateDataSet("11");
+        TestResultItem item = new TestResultItem();
+        item.setAnalysisId("40");
+        item.setIsModified(true);
+        item.setRepeatRequested(true);
+        item.setAdditionalFieldValues(new HashMap<>(Map.of("influenza_a", "negative")));
+        dataSet.filterModifiedItems(List.of(item));
+        assertEquals(List.of(item), dataSet.getModifiedItems());
+        assertTrue(dataSet.getAnalysisOnlyChangeResults().isEmpty());
+    }
+
+    @Test
     public void filterModifiedItems_shouldIncludeLabelOnlyEdits() {
         ResultsUpdateDataSet dataSet = new ResultsUpdateDataSet("");
 

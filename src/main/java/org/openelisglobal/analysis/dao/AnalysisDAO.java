@@ -38,6 +38,11 @@ import org.openelisglobal.test.valueholder.Test;
  *         Window>Preferences>Java>Code Generation.
  */
 public interface AnalysisDAO extends BaseDAO<Analysis, String> {
+    Analysis getForRepeatUpdate(String id);
+
+    Analysis getRepeatForAnalysis(String id);
+
+    List<Analysis> getCurrentAnalysesBySampleId(String sampleId);
 
     // boolean insertData(Analysis analysis, boolean duplicateCheck) throws
     // LIMSRuntimeException;

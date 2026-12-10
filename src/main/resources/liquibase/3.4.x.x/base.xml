@@ -113,4 +113,5 @@
   <include relativeToChangelogFile="true" file="105-training-laboratory-number-reset.xml"/>
   <include relativeToChangelogFile="true" file="105-order-field-layout.xml"/>
   <include relativeToChangelogFile="true" file="106-analysis-document-files.xml"/>
+  <include relativeToChangelogFile="true" file="107-analysis-repeat-attempt.xml"/>
 </databaseChangeLog>
