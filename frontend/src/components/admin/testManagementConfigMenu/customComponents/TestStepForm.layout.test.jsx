@@ -156,6 +156,55 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = jest.fn();
 });
 
+test.each([
+  ["create", "N", "N", "N"],
+  ["create", "Y", "Y", "Y"],
+  ["edit", "N", "Y", "N"],
+  ["edit", "Y", "N", "Y"],
+])(
+  "%s keeps direct sample usage editable when initially %s and preserves hidden flags %s/%s",
+  async (mode, usage, notifyResults, inLabOnly) => {
+    const { onNext } = renderForm({
+      testId: mode === "edit" ? "test-1" : "",
+      directSampleUsageEnabled: usage,
+      notifyResults,
+      inLabOnly,
+    });
+    const usageLabel = messages["test.directSampleUsage"];
+    expect(screen.getByLabelText(usageLabel).checked).toBe(usage === "Y");
+    expect(screen.getByLabelText(usageLabel).disabled).toBe(false);
+    expect(screen.queryByLabelText(messages["test.notifyResults"])).toBeNull();
+    expect(screen.queryByLabelText(messages["test.inLabOnly"])).toBeNull();
+
+    await click(screen.getByLabelText(usageLabel));
+    expect(screen.getByLabelText(usageLabel).checked).toBe(usage !== "Y");
+    await click(screen.getByText("Next", { selector: "button" }));
+    await wait(() =>
+      expect(onNext).toHaveBeenCalledWith(
+        expect.objectContaining({
+          directSampleUsageEnabled: usage === "Y" ? "N" : "Y",
+          notifyResults,
+          inLabOnly,
+        }),
+        true,
+      ),
+    );
+  },
+);
+
+test.each(["", "test-1"])(
+  "direct sample usage remains visible but disabled for an active child dependency (test ID %s)",
+  (testId) => {
+    renderForm({ testId, activeChildDependency: true });
+    expect(
+      screen.getByLabelText(messages["test.directSampleUsage"]).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByText(messages["test.directSampleUsage.disabledForChild"]),
+    ).toBeTruthy();
+  },
+);
+
 test("used result fields retain saved options and allow adding and retiring choices only in edit mode", async () => {
   const selection = {
     ...field("selection", "Procedure choices", "A", 1, 1),
