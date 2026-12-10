@@ -2247,13 +2247,6 @@ export const StepThreeTestResultTypeAndLoinc = ({
               e.target.checked ? "Y" : "N",
             );
           };
-          const handleNotifyPatientofResults = (e) => {
-            setFieldValue("notifyResults", e.target.checked ? "Y" : "N");
-          };
-          const handleInLabOnly = (e) => {
-            setFieldValue("inLabOnly", e.target.checked ? "Y" : "N");
-          };
-
           const normalizedAdditionalFields =
             normalizeAdditionalFieldsForDisplay(values.additionalFields);
           // The primary result is a layout-only entry; never include it in additionalFields payloads.
@@ -4130,30 +4123,25 @@ export const StepThreeTestResultTypeAndLoinc = ({
                         checked={values?.orderable === "Y"}
                       />
                     )}
-                    {(!hideUncheckedStatusToggles ||
-                      values?.directSampleUsageEnabled === "Y") && (
-                      <>
-                        <Checkbox
-                          labelText={
-                            <FormattedMessage id="test.directSampleUsage" />
-                          }
-                          id="direct-sample-usage-enabled"
-                          name="directSampleUsageEnabled"
-                          onChange={handleDirectSampleUsage}
-                          checked={values?.directSampleUsageEnabled === "Y"}
-                          disabled={values?.activeChildDependency === true}
-                        />
-                        {values?.activeChildDependency === true && (
-                          <p
-                            style={{
-                              marginTop: "0.25rem",
-                              marginBottom: "0.5rem",
-                            }}
-                          >
-                            <FormattedMessage id="test.directSampleUsage.disabledForChild" />
-                          </p>
-                        )}
-                      </>
+                    <Checkbox
+                      labelText={
+                        <FormattedMessage id="test.directSampleUsage" />
+                      }
+                      id="direct-sample-usage-enabled"
+                      name="directSampleUsageEnabled"
+                      onChange={handleDirectSampleUsage}
+                      checked={values?.directSampleUsageEnabled === "Y"}
+                      disabled={values?.activeChildDependency === true}
+                    />
+                    {values?.activeChildDependency === true && (
+                      <p
+                        style={{
+                          marginTop: "0.25rem",
+                          marginBottom: "0.5rem",
+                        }}
+                      >
+                        <FormattedMessage id="test.directSampleUsage.disabledForChild" />
+                      </p>
                     )}
                     <Checkbox
                       labelText={
@@ -4193,26 +4181,6 @@ export const StepThreeTestResultTypeAndLoinc = ({
                         </p>
                       )}
                     </>
-                    {(!hideUncheckedStatusToggles ||
-                      values?.notifyResults === "Y") && (
-                      <Checkbox
-                        labelText={<FormattedMessage id="test.notifyResults" />}
-                        id="notify-patient-of-results"
-                        name="notifyResults"
-                        onChange={handleNotifyPatientofResults}
-                        checked={values?.notifyResults === "Y"}
-                      />
-                    )}
-                    {(!hideUncheckedStatusToggles ||
-                      values?.inLabOnly === "Y") && (
-                      <Checkbox
-                        labelText={<FormattedMessage id="test.inLabOnly" />}
-                        id="in-lab-only"
-                        name="inLabOnly"
-                        onChange={handleInLabOnly}
-                        checked={values?.inLabOnly === "Y"}
-                      />
-                    )}
                   </div>
                 </Column>
               </Grid>
