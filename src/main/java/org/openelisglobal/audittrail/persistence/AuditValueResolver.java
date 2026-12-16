@@ -109,6 +109,9 @@ public final class AuditValueResolver {
                 @SuppressWarnings("unchecked")
                 List<Object> options = (List<Object>) cache.computeIfAbsent(cacheKey, key -> session
                         .createQuery("FROM " + ROOT + optionEntity + " o WHERE o.fieldDefinitionId = :field")
+                        // Audit runs inside entity flushing; querying choices must never re-enter that
+                        // flush.
+                        .setHibernateFlushMode(org.hibernate.FlushMode.MANUAL)
                         .setParameter("field", Integer.valueOf(definitionId), StandardBasicTypes.INTEGER).list());
                 String[] keys = value.split(",");
                 java.util.ArrayList<String> labels = new java.util.ArrayList<>();
