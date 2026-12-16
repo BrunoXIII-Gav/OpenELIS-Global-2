@@ -122,6 +122,7 @@ import org.openelisglobal.test.valueholder.Test;
 import org.openelisglobal.test.valueholder.TestSection;
 import org.openelisglobal.testadditionalfield.bean.TestAdditionalFieldPayload;
 import org.openelisglobal.testadditionalfield.service.AdditionalFieldConflictException;
+import org.openelisglobal.testadditionalfield.service.TestAdditionalFieldRules;
 import org.openelisglobal.testadditionalfield.service.TestAdditionalFieldService;
 import org.openelisglobal.testdependency.service.TestParentChildDependencyService;
 import org.openelisglobal.testdependency.valueholder.TestParentChildDependency;
@@ -1944,8 +1945,9 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
             return SpringContext.getBean(IStatusService.class).getStatusID(AnalysisStatus.TechnicalRejected);
         } else if (testResult.isShadowRejected()) {
             return SpringContext.getBean(IStatusService.class).getStatusID(AnalysisStatus.Canceled);
-        } else if (!noResults(testResult.getShadowResultValue(), testResult.getMultiSelectResultValues(),
-                testResult.getResultType()) && !hasCompleteAdditionalResultFields(testResult)) {
+        } else if ((!noResults(testResult.getShadowResultValue(), testResult.getMultiSelectResultValues(),
+                testResult.getResultType()) || hasConditionalResultFields(testResult))
+                && !hasCompleteAdditionalResultFields(testResult)) {
             // Do not move to validation/finalized until all active additional result fields
             // are filled.
             return SpringContext.getBean(IStatusService.class).getStatusID(AnalysisStatus.NotStarted);
@@ -2024,8 +2026,10 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
         if (definitions == null)
             return true;
         Map<String, String> values = item.getAdditionalFieldValues();
+        Map<String, String> context = TestAdditionalFieldRules.context(definitions, values);
         return definitions.stream().filter(java.util.Objects::nonNull)
-                .filter(field -> !Boolean.FALSE.equals(field.getActive()) && Boolean.TRUE.equals(field.getRequired()))
+                .filter(field -> TestAdditionalFieldRules.visible(field, context)
+                        && TestAdditionalFieldRules.required(field, context))
                 .filter(field -> isTubeLabelBlockActive(field, item, primaryMetadata))
                 .filter(field -> !GenericValidator.isBlankOrNull(field.getFieldKey()))
                 .allMatch(field -> values != null && !GenericValidator.isBlankOrNull(values.get(field.getFieldKey())));
@@ -2042,6 +2046,9 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
             values = new HashMap<>();
         }
 
+        Map<String, String> context = TestAdditionalFieldRules.context(definitions, values);
+        JsonNode primaryMetadata = readMetadataNode(testResultItem.getResultDisplayConfigJson());
+
         for (TestAdditionalFieldPayload definition : definitions) {
             if (definition == null || Boolean.FALSE.equals(definition.getActive())) {
                 continue;
@@ -2049,7 +2056,9 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
             if (!shouldIncludeInValidation(definition)) {
                 continue;
             }
-            if (!Boolean.TRUE.equals(definition.getRequired())) {
+            if (!TestAdditionalFieldRules.visible(definition, context)
+                    || !TestAdditionalFieldRules.required(definition, context)
+                    || !isTubeLabelBlockActive(definition, testResultItem, primaryMetadata)) {
                 continue;
             }
             String fieldKey = definition.getFieldKey();
@@ -2063,6 +2072,12 @@ public class LogbookResultsRestController extends LogbookResultsBaseController {
         }
 
         return true;
+    }
+
+    private boolean hasConditionalResultFields(TestResultItem item) {
+        return item.getAdditionalFieldDefinitions() != null && item.getAdditionalFieldDefinitions().stream()
+                .filter(java.util.Objects::nonNull).filter(field -> !Boolean.FALSE.equals(field.getActive()))
+                .anyMatch(TestAdditionalFieldRules::hasRules);
     }
 
     private boolean shouldIncludeInValidation(TestAdditionalFieldPayload definition) {

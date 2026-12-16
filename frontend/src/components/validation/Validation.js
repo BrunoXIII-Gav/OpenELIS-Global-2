@@ -1,6 +1,10 @@
 import React, { useState, useContext, useEffect, useRef, useMemo } from "react";
 import { Field, Formik } from "formik";
 import {
+  resultConditionContext,
+  isResultFieldVisible,
+} from "../utils/resultFieldRules";
+import {
   Button,
   Checkbox,
   Column,
@@ -958,11 +962,15 @@ const Validation = (props) => {
         ? data.resultName.trim()
         : intl.formatMessage({ id: "column.name.result" });
     const primaryResultValue = getDisplayPrimaryResult(data);
+    const conditionContext = resultConditionContext(
+      data?.additionalFieldDefinitions,
+      data?.additionalFieldValues,
+    );
     const additionalDefinitions = Array.isArray(
       data?.additionalFieldDefinitions,
     )
-      ? data.additionalFieldDefinitions.filter(
-          (fieldDefinition) => fieldDefinition?.active !== false,
+      ? data.additionalFieldDefinitions.filter((fieldDefinition) =>
+          isResultFieldVisible(fieldDefinition, conditionContext),
         )
       : [];
     const additionalValues = data?.additionalFieldValues || {};
