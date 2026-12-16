@@ -156,6 +156,101 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = jest.fn();
 });
 
+test.each(["", "test-1"])(
+  "conditions are opt-in and survive create/edit submission (%s)",
+  async (testId) => {
+    const selection = {
+      ...field("selection", "Outcome", "A", 1, 1),
+      fieldType: "SELECT",
+      options: [
+        { optionKey: "positive", optionLabel: "Positive", active: true },
+        { optionKey: "negative", optionLabel: "Negative", active: true },
+      ],
+    };
+    const detail = field("detail", "Detail", "A", 1, 2);
+    const view = renderForm({ testId, additionalFields: [selection, detail] });
+    const detailCard = view.card("Detail");
+    await click(within(detailCard).getByText("Edit"));
+    const toggle = within(detailCard).getByLabelText(
+      messages["test.additionalFields.conditions.enable"],
+    );
+    expect(toggle.checked).toBe(false);
+    expect(
+      view.container.querySelector("#additional-field-conditions-1-logic"),
+    ).toBeNull();
+    await click(toggle);
+    for (const group of ["visibleWhen", "requiredWhen"]) {
+      await click(
+        view.container.querySelector(
+          `#additional-field-conditions-1-${group}-add`,
+        ),
+      );
+      const source = view.container.querySelector(
+        `#additional-field-conditions-1-${group}-field-0`,
+      );
+      expect(
+        [...source.options].some((option) => option.value === "detail"),
+      ).toBe(false);
+      await change(source, { target: { value: "selection" } });
+      const value = view.container.querySelector(
+        `#additional-field-conditions-1-${group}-value-0`,
+      );
+      expect(value.tagName).toBe("SELECT");
+      await change(value, { target: { value: "positive" } });
+    }
+    await click(screen.getByText("Next", { selector: "button" }));
+    await wait(() => expect(view.onNext).toHaveBeenCalled());
+    const saved = view.onNext.mock.calls[0][0].additionalFields.find(
+      (item) => item.fieldKey === "detail",
+    );
+    expect(JSON.parse(saved.metadataJson)).toMatchObject({
+      customSetting: "preserved",
+      rules: {
+        logic: "ALL",
+        visibleWhen: [
+          { fieldKey: "selection", operator: "equals", value: "positive" },
+        ],
+        requiredWhen: [
+          { fieldKey: "selection", operator: "equals", value: "positive" },
+        ],
+      },
+    });
+  },
+);
+
+test("existing conditions reopen and can be disabled without changing the field", async () => {
+  const configured = {
+    ...field("detail", "Detail", "A", 1, 2),
+    metadataJson: JSON.stringify({
+      rules: { visibleWhen: [{ fieldKey: "trigger", operator: "hasvalue" }] },
+      tubeBlock: { enabled: true, activationCount: 2 },
+    }),
+  };
+  const view = renderForm({
+    additionalFields: [field("trigger", "Trigger", "A", 1, 1), configured],
+  });
+  await click(within(view.card("Detail")).getByText("Edit"));
+  const toggle = within(view.card("Detail")).getByLabelText(
+    messages["test.additionalFields.conditions.enable"],
+  );
+  expect(toggle.checked).toBe(true);
+  expect(
+    view.container.querySelector(
+      "#additional-field-conditions-1-visibleWhen-field-0",
+    ).value,
+  ).toBe("trigger");
+  await click(toggle);
+  await click(screen.getByText("Next", { selector: "button" }));
+  await wait(() => expect(view.onNext).toHaveBeenCalled());
+  const metadata = JSON.parse(
+    view.onNext.mock.calls[0][0].additionalFields.find(
+      (item) => item.fieldKey === "detail",
+    ).metadataJson,
+  );
+  expect(metadata.rules).toBeUndefined();
+  expect(metadata.tubeBlock).toEqual({ enabled: true, activationCount: 2 });
+});
+
 test.each([
   ["create", "N", "N", "N"],
   ["create", "Y", "Y", "Y"],

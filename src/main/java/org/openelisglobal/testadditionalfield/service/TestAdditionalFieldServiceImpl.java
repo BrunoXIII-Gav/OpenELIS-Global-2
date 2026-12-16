@@ -172,6 +172,18 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
 
         int fallbackSortOrder = 1;
         List<TestAdditionalFieldPayload> safePayloads = payloads == null ? Collections.emptyList() : payloads;
+        List<TestAdditionalFieldPayload> ruleDefinitions = new ArrayList<>();
+        for (TestAdditionalFieldPayload payload : safePayloads) {
+            if (payload == null || StringUtils.isBlank(payload.getDisplayName()))
+                continue;
+            TestAdditionalFieldPayload ruleDefinition = new TestAdditionalFieldPayload();
+            ruleDefinition.setFieldKey(normalizeFieldKey(payload.getFieldKey(), payload.getDisplayName()));
+            ruleDefinition.setFieldType(payload.getFieldType());
+            ruleDefinition.setActive(payload.getActive());
+            ruleDefinition.setMetadataJson(payload.getMetadataJson());
+            ruleDefinitions.add(ruleDefinition);
+        }
+        TestAdditionalFieldRules.validateDefinitions(ruleDefinitions);
         for (TestAdditionalFieldPayload payload : safePayloads) {
             if (payload == null || StringUtils.isBlank(payload.getDisplayName())) {
                 continue;
@@ -417,9 +429,23 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
             }
         }
 
+        Map<String, Optional<AnalysisAdditionalFieldValue>> existingValues = new HashMap<>();
+        Map<String, String> conditionValues = new HashMap<>();
+        for (TestAdditionalFieldPayload definition : fieldDefinitions) {
+            Optional<AnalysisAdditionalFieldValue> saved = valueDAO
+                    .findByAnalysisIdAndFieldDefinitionId(analysisNumericId, definition.getId());
+            existingValues.put(definition.getFieldKey(), saved);
+            saved.ifPresent(value -> conditionValues.put(definition.getFieldKey(), value.getFieldValue()));
+        }
+        if (fieldValues != null)
+            conditionValues.putAll(fieldValues);
+        Map<String, String> conditionContext = TestAdditionalFieldRules.context(fieldDefinitions, conditionValues);
+
         for (TestAdditionalFieldPayload fieldDefinition : fieldDefinitions) {
-            Optional<AnalysisAdditionalFieldValue> existingValue = valueDAO
-                    .findByAnalysisIdAndFieldDefinitionId(analysisNumericId, fieldDefinition.getId());
+            Optional<AnalysisAdditionalFieldValue> existingValue = existingValues.get(fieldDefinition.getFieldKey());
+            // Conditional hiding never clears historical answers, even on full-form saves.
+            if (!TestAdditionalFieldRules.visible(fieldDefinition, conditionContext))
+                continue;
 
             boolean keyProvided = fieldValues != null && fieldValues.containsKey(fieldDefinition.getFieldKey());
             String rawValue = keyProvided ? fieldValues.get(fieldDefinition.getFieldKey()) : null;
@@ -441,9 +467,10 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
                     fieldDefinition.getMetadataJson(), "results", testId, normalizedValue,
                     existingValue.map(AnalysisAdditionalFieldValue::getFieldValue).orElse(null));
 
-            boolean fieldVisible = isFieldVisible(fieldDefinition, fieldDefinitions, fieldValues);
+            boolean fieldVisible = isFieldVisible(fieldDefinition, fieldDefinitions, conditionContext);
             if (normalizedValue == null) {
-                if (fieldVisible && enforceRequired && Boolean.TRUE.equals(fieldDefinition.getRequired())) {
+                if (fieldVisible && enforceRequired
+                        && TestAdditionalFieldRules.required(fieldDefinition, conditionContext)) {
                     throw new LIMSRuntimeException("Additional field is required: "
                             + StringUtils.defaultString(fieldDefinition.getDisplayName()));
                 }
@@ -483,6 +510,8 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
         String normalizedFieldKey = normalizeFieldKey(payload.getFieldKey(), payload.getDisplayName());
         validateFieldKey(normalizedFieldKey);
 
+        validateFieldConditions(testNumericId, normalizedFieldKey, payload);
+
         Optional<TestAdditionalFieldDefinition> existing = definitionDAO.findByTestIdAndFieldKey(testNumericId,
                 normalizedFieldKey);
         if (existing.isPresent()) {
@@ -520,6 +549,7 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
 
         TestAdditionalFieldDefinition definition = definitionDAO.get(fieldId)
                 .orElseThrow(() -> new IllegalArgumentException("Field definition not found: " + fieldId));
+        validateFieldConditions(definition.getTestId(), definition.getFieldKey(), payload);
         boolean hasSavedValues = hasSavedValues(fieldId);
         FieldType existingFieldType = parseFieldType(definition.getFieldType());
         FieldType requestedFieldType = payload.getFieldType() == null ? existingFieldType
@@ -1276,6 +1306,31 @@ public class TestAdditionalFieldServiceImpl implements TestAdditionalFieldServic
                         "Tube selector is outside allowed range for field: " + fieldDefinition.getDisplayName());
             }
         }
+    }
+
+    private void validateFieldConditions(Integer testId, String fieldKey, TestAdditionalFieldPayload payload) {
+        List<TestAdditionalFieldPayload> fields = new ArrayList<>();
+        for (TestAdditionalFieldDefinition definition : definitionDAO.findByTestId(testId, true)) {
+            if (definition.getFieldKey().equals(fieldKey))
+                continue;
+            TestAdditionalFieldPayload field = new TestAdditionalFieldPayload();
+            field.setFieldKey(definition.getFieldKey());
+            field.setFieldType(definition.getFieldType());
+            field.setActive(definition.getActive());
+            field.setMetadataJson(definition.getMetadataJson());
+            fields.add(field);
+        }
+        TestAdditionalFieldDefinition existing = definitionDAO.findByTestIdAndFieldKey(testId, fieldKey).orElse(null);
+        TestAdditionalFieldPayload changed = new TestAdditionalFieldPayload();
+        changed.setFieldKey(fieldKey);
+        changed.setFieldType(payload.getFieldType() != null ? payload.getFieldType()
+                : existing == null ? null : existing.getFieldType());
+        changed.setActive(
+                payload.getActive() != null ? payload.getActive() : existing == null ? true : existing.getActive());
+        changed.setMetadataJson(payload.getMetadataJson() != null ? payload.getMetadataJson()
+                : existing == null ? null : existing.getMetadataJson());
+        fields.add(changed);
+        TestAdditionalFieldRules.validateDefinitions(fields);
     }
 
     private boolean isFieldVisible(TestAdditionalFieldPayload fieldDefinition,

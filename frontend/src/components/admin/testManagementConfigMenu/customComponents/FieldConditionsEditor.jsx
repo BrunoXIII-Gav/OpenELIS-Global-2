@@ -8,6 +8,7 @@ import {
   Select,
   SelectItem,
   TextInput,
+  MultiSelect,
 } from "@carbon/react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { Add, Subtract } from "@carbon/icons-react";
@@ -67,31 +68,54 @@ export const rulesToMetadata = (value, allowedKeys) => {
   return rules.visibleWhen || rules.requiredWhen ? rules : undefined;
 };
 
-const FieldConditionsEditor = ({ idPrefix, fields, value, onChange }) => {
+const FieldConditionsEditor = ({
+  idPrefix,
+  fields,
+  value,
+  onChange,
+  compact = false,
+}) => {
   const intl = useIntl();
   const update = (group, index, property, next) =>
     onChange({
       [group]: value[group].map((condition, i) =>
-        i === index ? { ...condition, [property]: next } : condition,
+        i === index
+          ? {
+              ...condition,
+              ...(compact && property === "fieldKey" ? { value: "" } : {}),
+              [property]: next,
+            }
+          : condition,
       ),
     });
   return (
     <Section
       className="additional-field-config__rules"
-      aria-labelledby={`${idPrefix}-title`}
+      aria-labelledby={compact ? undefined : `${idPrefix}-title`}
+      aria-label={
+        compact
+          ? intl.formatMessage({ id: "order.additional.fields.rules.title" })
+          : undefined
+      }
     >
-      <Heading id={`${idPrefix}-title`}>
-        <FormattedMessage id="order.additional.fields.rules.title" />
-      </Heading>
-      <p className="additional-field-config__rules-help">
-        <FormattedMessage id="sample.additional.fields.rules.help" />
-      </p>
+      {!compact && (
+        <Heading id={`${idPrefix}-title`}>
+          <FormattedMessage id="order.additional.fields.rules.title" />
+        </Heading>
+      )}
+      {!compact && (
+        <p className="additional-field-config__rules-help">
+          <FormattedMessage id="sample.additional.fields.rules.help" />
+        </p>
+      )}
       <Grid fullWidth className="additional-field-config__grid">
         <Column lg={6} md={4} sm={4}>
           <Select
             id={`${idPrefix}-logic`}
             labelText={intl.formatMessage({
-              id: "order.additional.fields.rules.logic",
+              id: compact
+                ? "test.additionalFields.conditions.logic"
+                : "order.additional.fields.rules.logic",
             })}
             value={value.rulesLogic}
             onChange={(event) => onChange({ rulesLogic: event.target.value })}
@@ -101,7 +125,9 @@ const FieldConditionsEditor = ({ idPrefix, fields, value, onChange }) => {
                 key={logic}
                 value={logic}
                 text={intl.formatMessage({
-                  id: `order.additional.fields.rules.logic.${logic.toLowerCase()}`,
+                  id: compact
+                    ? `test.additionalFields.conditions.${logic.toLowerCase()}`
+                    : `order.additional.fields.rules.logic.${logic.toLowerCase()}`,
                 })}
               />
             ))}
@@ -116,7 +142,13 @@ const FieldConditionsEditor = ({ idPrefix, fields, value, onChange }) => {
         >
           <div className="additional-field-config__group-header">
             <Heading id={`${idPrefix}-${group}-title`}>
-              <FormattedMessage id={`order.additional.fields.rules.${group}`} />
+              <FormattedMessage
+                id={
+                  compact
+                    ? `test.additionalFields.conditions.${group}`
+                    : `order.additional.fields.rules.${group}`
+                }
+              />
             </Heading>
             <Button
               type="button"
@@ -136,103 +168,178 @@ const FieldConditionsEditor = ({ idPrefix, fields, value, onChange }) => {
               <FormattedMessage id="order.additional.fields.rules.add" />
             </Button>
           </div>
-          {!value[group].length && (
+          {!compact && !value[group].length && (
             <p className="additional-field-config__empty">
               <FormattedMessage id="order.additional.fields.rules.empty" />
             </p>
           )}
-          {value[group].map((condition, index) => (
-            <Grid
-              fullWidth
-              className="additional-field-config__condition-row"
-              key={`${group}-${index}`}
-            >
-              <Column
-                lg={OPTIONAL_VALUE.has(condition.operator) ? 10 : 6}
-                md={4}
-                sm={4}
+          {value[group].map((condition, index) => {
+            const source = fields.find(
+              (field) => field.fieldKey === condition.fieldKey,
+            );
+            const options = compact
+              ? (source?.options || []).filter(
+                  (option) => option.active !== false,
+                )
+              : [];
+            const valueLabel = intl.formatMessage({
+              id: MULTIPLE_VALUES.has(condition.operator)
+                ? "order.additional.fields.rules.values"
+                : "order.additional.fields.rules.value",
+            });
+            return (
+              <Grid
+                fullWidth
+                className="additional-field-config__condition-row"
+                key={`${group}-${index}`}
               >
-                <Select
-                  id={`${idPrefix}-${group}-field-${index}`}
-                  value={condition.fieldKey}
-                  labelText={intl.formatMessage({
-                    id: "order.additional.fields.rules.field",
-                  })}
-                  onChange={(event) =>
-                    update(group, index, "fieldKey", event.target.value)
-                  }
+                <Column
+                  lg={OPTIONAL_VALUE.has(condition.operator) ? 10 : 6}
+                  md={4}
+                  sm={4}
                 >
-                  <SelectItem value="" text="" />
-                  {fields.map((field) => (
-                    <SelectItem
-                      key={field.fieldKey}
-                      value={field.fieldKey}
-                      text={`${field.displayName || field.fieldKey} (${field.fieldKey})`}
-                    />
-                  ))}
-                </Select>
-              </Column>
-              <Column lg={4} md={4} sm={4}>
-                <Select
-                  id={`${idPrefix}-${group}-operator-${index}`}
-                  value={condition.operator}
-                  labelText={intl.formatMessage({
-                    id: "order.additional.fields.rules.operator",
-                  })}
-                  onChange={(event) =>
-                    update(group, index, "operator", event.target.value)
-                  }
-                >
-                  {OPERATORS.map((operator) => (
-                    <SelectItem
-                      key={operator}
-                      value={operator}
-                      text={intl.formatMessage({
-                        id: `order.additional.fields.rules.operator.${operator}`,
-                      })}
-                    />
-                  ))}
-                </Select>
-              </Column>
-              {!OPTIONAL_VALUE.has(condition.operator) && (
-                <Column lg={4} md={6} sm={4}>
-                  <TextInput
-                    id={`${idPrefix}-${group}-value-${index}`}
-                    value={condition.value}
+                  <Select
+                    id={`${idPrefix}-${group}-field-${index}`}
+                    value={condition.fieldKey}
                     labelText={intl.formatMessage({
-                      id: MULTIPLE_VALUES.has(condition.operator)
-                        ? "order.additional.fields.rules.values"
-                        : "order.additional.fields.rules.value",
+                      id: "order.additional.fields.rules.field",
                     })}
                     onChange={(event) =>
-                      update(group, index, "value", event.target.value)
+                      update(group, index, "fieldKey", event.target.value)
                     }
-                  />
+                  >
+                    <SelectItem value="" text="" />
+                    {fields.map((field) => (
+                      <SelectItem
+                        key={field.fieldKey}
+                        value={field.fieldKey}
+                        text={
+                          compact
+                            ? field.displayName || field.fieldKey
+                            : `${field.displayName || field.fieldKey} (${field.fieldKey})`
+                        }
+                      />
+                    ))}
+                  </Select>
                 </Column>
-              )}
-              <Column
-                lg={2}
-                md={2}
-                sm={1}
-                className="additional-field-config__condition-remove"
-              >
-                <Button
-                  type="button"
-                  kind="ghost"
-                  size="sm"
-                  renderIcon={Subtract}
-                  id={`${idPrefix}-${group}-remove-${index}`}
-                  onClick={() =>
-                    onChange({
-                      [group]: value[group].filter((_, i) => i !== index),
-                    })
-                  }
+                <Column lg={4} md={4} sm={4}>
+                  <Select
+                    id={`${idPrefix}-${group}-operator-${index}`}
+                    value={condition.operator}
+                    labelText={intl.formatMessage({
+                      id: "order.additional.fields.rules.operator",
+                    })}
+                    onChange={(event) =>
+                      update(group, index, "operator", event.target.value)
+                    }
+                  >
+                    {OPERATORS.map((operator) => (
+                      <SelectItem
+                        key={operator}
+                        value={operator}
+                        text={intl.formatMessage({
+                          id: `order.additional.fields.rules.operator.${operator}`,
+                        })}
+                      />
+                    ))}
+                  </Select>
+                </Column>
+                {!OPTIONAL_VALUE.has(condition.operator) && (
+                  <Column lg={4} md={6} sm={4}>
+                    {options.length > 0 &&
+                    MULTIPLE_VALUES.has(condition.operator) ? (
+                      <MultiSelect
+                        id={`${idPrefix}-${group}-value-${index}`}
+                        titleText={valueLabel}
+                        label={valueLabel}
+                        items={options}
+                        itemToString={(option) =>
+                          option?.optionLabel || option?.optionKey || ""
+                        }
+                        selectedItems={options.filter((option) =>
+                          String(condition.value)
+                            .split(",")
+                            .map((item) => item.trim())
+                            .includes(option.optionKey),
+                        )}
+                        onChange={({ selectedItems }) =>
+                          update(
+                            group,
+                            index,
+                            "value",
+                            selectedItems
+                              .map((option) => option.optionKey)
+                              .join(", "),
+                          )
+                        }
+                      />
+                    ) : options.length > 0 ? (
+                      <Select
+                        id={`${idPrefix}-${group}-value-${index}`}
+                        labelText={valueLabel}
+                        value={condition.value}
+                        onChange={(event) =>
+                          update(group, index, "value", event.target.value)
+                        }
+                      >
+                        <SelectItem value="" text="" />
+                        {condition.value &&
+                          !options.some(
+                            (option) => option.optionKey === condition.value,
+                          ) && (
+                            <SelectItem
+                              value={condition.value}
+                              text={condition.value}
+                            />
+                          )}
+                        {options.map((option) => (
+                          <SelectItem
+                            key={option.optionKey}
+                            value={option.optionKey}
+                            text={option.optionLabel || option.optionKey}
+                          />
+                        ))}
+                      </Select>
+                    ) : (
+                      <TextInput
+                        id={`${idPrefix}-${group}-value-${index}`}
+                        value={condition.value}
+                        labelText={intl.formatMessage({
+                          id: MULTIPLE_VALUES.has(condition.operator)
+                            ? "order.additional.fields.rules.values"
+                            : "order.additional.fields.rules.value",
+                        })}
+                        onChange={(event) =>
+                          update(group, index, "value", event.target.value)
+                        }
+                      />
+                    )}
+                  </Column>
+                )}
+                <Column
+                  lg={2}
+                  md={2}
+                  sm={1}
+                  className="additional-field-config__condition-remove"
                 >
-                  <FormattedMessage id="order.additional.fields.rules.remove" />
-                </Button>
-              </Column>
-            </Grid>
-          ))}
+                  <Button
+                    type="button"
+                    kind="ghost"
+                    size="sm"
+                    renderIcon={Subtract}
+                    id={`${idPrefix}-${group}-remove-${index}`}
+                    onClick={() =>
+                      onChange({
+                        [group]: value[group].filter((_, i) => i !== index),
+                      })
+                    }
+                  >
+                    <FormattedMessage id="order.additional.fields.rules.remove" />
+                  </Button>
+                </Column>
+              </Grid>
+            );
+          })}
         </Section>
       ))}
     </Section>

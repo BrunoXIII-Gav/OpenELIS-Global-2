@@ -4986,5 +4986,12 @@
   "order.additional.fields.filter.all": "Todos",
   "order.additional.fields.noOrder": "Sin orden",
   "professionalProfile.fields.moveUp": "Subir {field}",
-  "professionalProfile.fields.moveDown": "Bajar {field}"
+  "professionalProfile.fields.moveDown": "Bajar {field}",
+  "test.additionalFields.conditions.enable": "Aplicar condiciones",
+  "test.additionalFields.conditions.invalid": "Completa las condiciones usando otros campos activos de esta prueba.",
+  "test.additionalFields.conditions.logic": "Cumplir",
+  "test.additionalFields.conditions.all": "Todas las condiciones",
+  "test.additionalFields.conditions.any": "Cualquiera de las condiciones",
+  "test.additionalFields.conditions.visibleWhen": "Mostrar cuando",
+  "test.additionalFields.conditions.requiredWhen": "Hacer obligatorio cuando"
 }
