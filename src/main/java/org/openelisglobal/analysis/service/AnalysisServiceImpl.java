@@ -328,6 +328,12 @@ public class AnalysisServiceImpl extends AuditableBaseObjectServiceImpl<Analysis
 
     @Override
     @Transactional(readOnly = true)
+    public List<Analysis> getCurrentAnalysesBySampleId(String id) {
+        return getBaseObjectDAO().getCurrentAnalysesBySampleId(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Analysis> getAnalysesBySampleId(String id) {
         return baseObjectDAO.getAnalysesBySampleId(id);
     }

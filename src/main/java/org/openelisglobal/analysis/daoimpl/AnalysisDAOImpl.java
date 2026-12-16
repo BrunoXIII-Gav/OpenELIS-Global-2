@@ -53,6 +53,30 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements AnalysisDAO {
 
+    private static final String CURRENT_ATTEMPT = "not exists (from Analysis repeated where repeated.repeatOfAnalysisId = a.id)";
+
+    @Override
+    public Analysis getForRepeatUpdate(String id) {
+        return entityManager.unwrap(Session.class).get(Analysis.class, id,
+                new org.hibernate.LockOptions(org.hibernate.LockMode.PESSIMISTIC_WRITE));
+    }
+
+    @Override
+    public Analysis getRepeatForAnalysis(String id) {
+        return entityManager.unwrap(Session.class)
+                .createQuery("from Analysis a where a.repeatOfAnalysisId = :source", Analysis.class)
+                .setParameter("source", Integer.valueOf(id), org.hibernate.type.StandardBasicTypes.INTEGER)
+                .uniqueResult();
+    }
+
+    @Override
+    public List<Analysis> getCurrentAnalysesBySampleId(String sampleId) {
+        return entityManager.unwrap(Session.class)
+                .createQuery("from Analysis a where a.sampleItem.sample.id = :sample and " + CURRENT_ATTEMPT,
+                        Analysis.class)
+                .setParameter("sample", Integer.valueOf(sampleId)).list();
+    }
+
     public AnalysisDAOImpl() {
         super(Analysis.class);
     }
@@ -92,7 +116,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public List<Analysis> getAllAnalysisByTestAndStatus(String testId, List<Integer> statusIdList)
             throws LIMSRuntimeException {
         try {
-            String sql = "from Analysis a where a.test = :testId and a.statusId IN (:statusIdList) order by"
+            String sql = "from Analysis a where " + CURRENT_ATTEMPT
+                    + " and a.test = :testId and a.statusId IN (:statusIdList) order by"
                     + " a.sampleItem.sample.accessionNumber";
 
             Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(sql, Analysis.class);
@@ -111,7 +136,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
             throws LIMSRuntimeException {
         List<Integer> testList = new ArrayList<>();
         try {
-            String sql = "from Analysis a where a.test.id IN (:testList) and a.statusId IN (:statusIdList) order"
+            String sql = "from Analysis a where " + CURRENT_ATTEMPT
+                    + " and a.test.id IN (:testList) and a.statusId IN (:statusIdList) order"
                     + " by a.sampleItem.sample.accessionNumber";
 
             for (String testId : testIdList) {
@@ -182,8 +208,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
             return new ArrayList<>();
         }
         try {
-            String sql = "from Analysis a where a.testSection.id = :testSectionId and a.statusId IN"
-                    + " (:statusIdList) order by a.id";
+            String sql = "from Analysis a where " + CURRENT_ATTEMPT
+                    + " and a.testSection.id = :testSectionId and a.statusId IN" + " (:statusIdList) order by a.id";
 
             if (sortedByDateAndAccession) {
                 // sql += " order by a.sampleItem.sample.receivedTimestamp asc,
@@ -206,7 +232,7 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public List<Analysis> getPageAnalysisByTestSectionAndStatus(String testSectionId, List<Integer> statusIdList,
             boolean sortedByDateAndAccession) throws LIMSRuntimeException {
         try {
-            String sql = "from Analysis a " + " where a.testSection.id = :testSectionId "
+            String sql = "from Analysis a " + " where " + CURRENT_ATTEMPT + " and a.testSection.id = :testSectionId "
                     + " and a.statusId IN (:statusIdList) " + " order by a.sampleItem.sample.accessionNumber ";
 
             if (sortedByDateAndAccession) {
@@ -234,7 +260,7 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
             boolean sortedByDateAndAccession) throws LIMSRuntimeException {
 
         String hql = "from Analysis a " //
-                + " where a.sampleItem.sample.accessionNumber >= :accessionNumber" //
+                + " where " + CURRENT_ATTEMPT + " and a.sampleItem.sample.accessionNumber >= :accessionNumber" //
                 + " and length(a.sampleItem.sample.accessionNumber) = length(:accessionNumber)  " //
                 + " and a.statusId IN (:statusIdList)  " //
                 + " order by a.sampleItem.sample.accessionNumber";
@@ -296,28 +322,15 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     @Transactional(readOnly = true)
     public List<Analysis> getAnalysesBySampleItemsExcludingByStatusIds(SampleItem sampleItem, Set<Integer> statusIds)
             throws LIMSRuntimeException {
-        if (statusIds == null || statusIds.isEmpty()) {
-            return getAnalysesBySampleItem(sampleItem);
-        }
-
-        List<Analysis> analysisList = null;
-
-        try {
-            String sql = "from Analysis a where a.sampleItem.id = :sampleItemId and a.statusId not in ("
-                    + " :statusList )";
-
-            Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(sql, Analysis.class);
-            query.setParameter("sampleItemId", Integer.parseInt(sampleItem.getId()));
+        String hql = "from Analysis a where a.sampleItem.id = :sampleItemId and " + CURRENT_ATTEMPT;
+        boolean excludeStatuses = statusIds != null && !statusIds.isEmpty();
+        if (excludeStatuses)
+            hql += " and a.statusId not in (:statusList)";
+        Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(hql, Analysis.class);
+        query.setParameter("sampleItemId", Integer.parseInt(sampleItem.getId()));
+        if (excludeStatuses)
             query.setParameterList("statusList", statusIds);
-
-            analysisList = query.list();
-        } catch (RuntimeException e) {
-
-            LogEvent.logError(e);
-            throw new LIMSRuntimeException("Error in Analysis getAnalysesBySampleItemsExcludingByStatusIds()", e);
-        }
-
-        return analysisList;
+        return query.list();
     }
 
     @Override
@@ -591,8 +604,9 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
             }
 
             Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(sql, Analysis.class);
-            query.setParameter("param", sampleItem.getId());
-            query.setParameter("param2", test.getId());
+            query.setParameter("param", Integer.valueOf(sampleItem.getId()),
+                    org.hibernate.type.StandardBasicTypes.INTEGER);
+            query.setParameter("param2", Integer.valueOf(test.getId()), org.hibernate.type.StandardBasicTypes.INTEGER);
             List<String> statusesToExclude = new ArrayList<>();
             statusesToExclude.add(ConfigurationProperties.getInstance().getPropertyValue("analysis.status.canceled"));
             query.setParameterList("param3", statusesToExclude);
@@ -1143,8 +1157,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     @Transactional(readOnly = true)
     public List<Analysis> getAnalysisStartedOrCompletedInDateRange(Date lowDate, Date highDate)
             throws LIMSRuntimeException {
-        String sql = "From Analysis a where a.startedDate BETWEEN :lowDate AND :highDate or a.completedDate"
-                + " BETWEEN :lowDate AND :highDate";
+        String sql = "From Analysis a where (a.startedDate BETWEEN :lowDate AND :highDate or a.completedDate"
+                + " BETWEEN :lowDate AND :highDate) and " + CURRENT_ATTEMPT;
 
         try {
             Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(sql, Analysis.class);
@@ -1226,7 +1240,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     @Transactional(readOnly = true)
     public List<Analysis> getAllAnalysisByTestsAndStatus(List<Integer> testIds, List<Integer> analysisStatusList,
             List<Integer> sampleStatusList) {
-        String sql = "From Analysis a WHERE a.test.id IN (:testIds) AND a.statusId IN (:analysisStatusList) AND"
+        String sql = "From Analysis a WHERE " + CURRENT_ATTEMPT
+                + " and a.test.id IN (:testIds) AND a.statusId IN (:analysisStatusList) AND"
                 + " a.sampleItem.sample.statusId IN (:sampleStatusList)";
         try {
             Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(sql, Analysis.class);
@@ -1279,7 +1294,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public List<Analysis> getAllAnalysisByTestSectionAndStatus(String testSectionId, List<Integer> analysisStatusList,
             List<Integer> sampleStatusList) throws LIMSRuntimeException {
 
-        String sql = "From Analysis a WHERE a.testSection.id = :testSectionId AND a.statusId IN"
+        String sql = "From Analysis a WHERE " + CURRENT_ATTEMPT
+                + " and a.testSection.id = :testSectionId AND a.statusId IN"
                 + " (:analysisStatusList) AND a.sampleItem.sample.statusId IN (:sampleStatusList) ORDER"
                 + " BY a.sampleItem.sample.accessionNumber";
         try {
@@ -1302,7 +1318,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public List<Analysis> getPageAnalysisByTestSectionAndStatus(String testSectionId, List<Integer> analysisStatusList,
             List<Integer> sampleStatusList) {
 
-        String sql = "From Analysis a WHERE a.testSection.id = :testSectionId AND a.statusId IN"
+        String sql = "From Analysis a WHERE " + CURRENT_ATTEMPT
+                + " and a.testSection.id = :testSectionId AND a.statusId IN"
                 + " (:analysisStatusList) AND a.sampleItem.sample.statusId IN (:sampleStatusList) ORDER"
                 + " BY a.sampleItem.sample.accessionNumber";
         try {
@@ -1544,7 +1561,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public int getCountAnalysisByTestSectionAndStatus(String testSectionId, List<Integer> analysisStatusList,
             List<Integer> sampleStatusList) {
 
-        String hql = "SELECT COUNT(*) From Analysis a WHERE a.testSection.id = :testSectionId AND a.statusId IN"
+        String hql = "SELECT COUNT(*) From Analysis a WHERE " + CURRENT_ATTEMPT
+                + " and a.testSection.id = :testSectionId AND a.statusId IN"
                 + " (:analysisStatusList) AND a.sampleItem.sample.statusId IN (:sampleStatusList)";
         try {
             Query<Long> query = entityManager.unwrap(Session.class).createQuery(hql, Long.class);
@@ -1566,8 +1584,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     @Override
     public int getCountAnalysisByTestSectionAndStatus(String testSectionId, List<Integer> analysisStatusList) {
 
-        String hql = "SELECT COUNT(*) From Analysis a WHERE a.testSection.id = :testSectionId AND a.statusId IN"
-                + " (:analysisStatusList)";
+        String hql = "SELECT COUNT(*) From Analysis a WHERE " + CURRENT_ATTEMPT
+                + " and a.testSection.id = :testSectionId AND a.statusId IN" + " (:analysisStatusList)";
         try {
             Query<Long> query = entityManager.unwrap(Session.class).createQuery(hql, Long.class);
             query.setParameter("testSectionId", Integer.parseInt(testSectionId));
@@ -1588,7 +1606,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public List<Analysis> getPageAnalysisByStatusFromAccession(List<Integer> analysisStatusList,
             List<Integer> sampleStatusList, String accessionNumber) {
 
-        String sql = "From Analysis a WHERE a.sampleItem.sample.accessionNumber >= :accessionNumber" //
+        String sql = "From Analysis a WHERE " + CURRENT_ATTEMPT
+                + " and a.sampleItem.sample.accessionNumber >= :accessionNumber" //
                 + " AND length(a.sampleItem.sample.accessionNumber) = length(:accessionNumber)" //
                 + " AND a.statusId IN (:analysisStatusList)" //
                 + " AND a.sampleItem.sample.statusId IN (:sampleStatusList)" //
@@ -1646,14 +1665,16 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
 
         String sql = "";
         if (doRange && StringUtils.isNotBlank(upperRangeAccessionNumber))
-            sql = "From Analysis a WHERE a.sampleItem.sample.accessionNumber between :accessionNumber and"
+            sql = "From Analysis a WHERE " + CURRENT_ATTEMPT
+                    + " and a.sampleItem.sample.accessionNumber between :accessionNumber and"
                     + " :upperRangeAccessionNumber" //
                     + " AND length(a.sampleItem.sample.accessionNumber) = length(:accessionNumber)" //
                     + " AND a.statusId IN (:analysisStatusList)" //
                     + " AND a.sampleItem.sample.statusId IN (:sampleStatusList)" //
                     + " ORDER BY a.sampleItem.sample.accessionNumber"; //
         else
-            sql = "From Analysis a WHERE a.sampleItem.sample.accessionNumber = :accessionNumber" //
+            sql = "From Analysis a WHERE " + CURRENT_ATTEMPT
+                    + " and a.sampleItem.sample.accessionNumber = :accessionNumber" //
                     + " AND length(a.sampleItem.sample.accessionNumber) = length(:accessionNumber)" //
                     + " AND a.statusId IN (:analysisStatusList)" //
                     + " AND a.sampleItem.sample.statusId IN (:sampleStatusList)" //
@@ -1684,8 +1705,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
     public int getCountAnalysisByStatusFromAccession(List<Integer> analysisStatusList, List<Integer> sampleStatusList,
             String accessionNumber) {
 
-        String hql = "SELECT COUNT(*) From Analysis a WHERE " + " a.statusId IN (:analysisStatusList)"
-                + " AND a.sampleItem.sample.statusId IN (:sampleStatusList)";
+        String hql = "SELECT COUNT(*) From Analysis a WHERE " + CURRENT_ATTEMPT + " and "
+                + " a.statusId IN (:analysisStatusList)" + " AND a.sampleItem.sample.statusId IN (:sampleStatusList)";
         try {
             Query<Long> query = entityManager.unwrap(Session.class).createQuery(hql, Long.class);
             query.setParameterList("analysisStatusList", analysisStatusList);
@@ -1841,7 +1862,8 @@ public class AnalysisDAOImpl extends BaseDAOImpl<Analysis, String> implements An
             return null;
         }
 
-        String sql = "from Analysis a where a.sampleItem.id = :sampleItemId and a.test.id = :testId";
+        String sql = "from Analysis a where " + CURRENT_ATTEMPT
+                + " and a.sampleItem.id = :sampleItemId and a.test.id = :testId";
 
         try {
             Query<Analysis> query = entityManager.unwrap(Session.class).createQuery(sql, Analysis.class);

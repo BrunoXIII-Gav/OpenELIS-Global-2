@@ -57,6 +57,8 @@ public class LogbookPersistServiceImpl implements LogbookResultsPersistService {
     @Autowired
     private AnalysisService analysisService;
     @Autowired
+    private org.openelisglobal.analysis.service.AnalysisRepeatService analysisRepeatService;
+    @Autowired
     private ResultService resultService;
     @Autowired
     private ResultSignatureService resultSigService;
@@ -84,6 +86,7 @@ public class LogbookPersistServiceImpl implements LogbookResultsPersistService {
         List<TestResultItem> items = new ArrayList<>(actionDataSet.getModifiedItems());
         items.addAll(actionDataSet.getAnalysisOnlyChangeResults());
         items.forEach(item -> requireProcessingAllowed(item.getAnalysisId()));
+        analysisRepeatService.prepareForResultEntry(items, sysUserId);
         testAdditionalFieldService.prepareConcurrentUpdates(items);
         // Keep the existing preparation rules under the same transaction and
         // row locks as persistence, before analyses or results are materialized.

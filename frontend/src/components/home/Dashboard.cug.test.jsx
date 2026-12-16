@@ -260,3 +260,20 @@ test("copies the selected CUG when the Clipboard API is unavailable", async () =
     document.execCommand = previousCommand;
   }
 });
+
+test("a pending repeat retains its CUG, result-entry link and copy action", async () => {
+  rows[0].repeatRequested = true;
+  const view = openPanel("dashboard.awaiting.results.label");
+  await wait(() =>
+    expect(view.getByText(messages["analysis.repeat.pending"])).toBeTruthy(),
+  );
+  const code = view.getByText("5415.1");
+  expect(code.closest("a").getAttribute("href")).toBe(
+    "/result?type=order&doRange=false&accessionNumber=5415.1",
+  );
+  expect(view.queryByText("LNG0000000000078")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Copy CUG 5415.1" }));
+  await wait(() =>
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("5415.1"),
+  );
+});

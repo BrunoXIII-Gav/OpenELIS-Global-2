@@ -2232,6 +2232,17 @@ export function SearchResults(props) {
             {testName}
             <br></br>
             {sampleType}
+            {(row.repeatRequested || row.repeatOfAnalysisId) && (
+              <Tag type="blue" size="sm">
+                <FormattedMessage
+                  id={
+                    row.repeatRequested
+                      ? "analysis.repeat.pending"
+                      : "analysis.repeat.attempt"
+                  }
+                />
+              </Tag>
+            )}
             {row.dependentChild && (
               <>
                 <br></br>
