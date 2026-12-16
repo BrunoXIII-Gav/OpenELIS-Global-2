@@ -31,6 +31,8 @@ import { getFromOpenElisServer } from "../../../utils/Utils.js";
 import { NotificationContext } from "../../../layout/Layout.js";
 import { extractAgeRangeParts } from "./TestFormData.js";
 import AdditionalFieldOptionsEditor from "./AdditionalFieldOptionsEditor.js";
+import ResultFieldConditions from "./ResultFieldConditions";
+import { rulesFromMetadata, rulesToMetadata } from "./FieldConditionsEditor";
 import "./TestAdditionalFields.scss";
 import { CustomTestDataDisplay } from "./CustomTestDataDisplay";
 import { TestReviewSummary } from "./TestReviewSummary";
@@ -2034,6 +2036,39 @@ export const StepThreeTestResultTypeAndLoinc = ({
               }),
             )
             .test(
+              "valid-result-conditions",
+              intl.formatMessage({
+                id: "test.additionalFields.conditions.invalid",
+              }),
+              function (fields = []) {
+                const active = fields.filter((field) => field.active !== false);
+                const keys = new Set(
+                  active
+                    .filter((field) => field.fieldType !== "DOCUMENT")
+                    .map(normalizeAdditionalFieldKey),
+                );
+                for (let index = 0; index < fields.length; index++) {
+                  const field = fields[index];
+                  const metadata = parseFieldMetadata(field.metadataJson);
+                  if (field.active === false || !metadata.rules) continue;
+                  try {
+                    const allowed = new Set(keys);
+                    allowed.delete(normalizeAdditionalFieldKey(field));
+                    if (!rulesToMetadata(rulesFromMetadata(metadata), allowed))
+                      throw new Error();
+                  } catch (_error) {
+                    return this.createError({
+                      path: `additionalFields[${index}].metadataJson`,
+                      message: intl.formatMessage({
+                        id: "test.additionalFields.conditions.invalid",
+                      }),
+                    });
+                  }
+                }
+                return true;
+              },
+            )
+            .test(
               "unique-normalized-field-key",
               "Additional field key must be unique",
               function (fields) {
@@ -3685,6 +3720,50 @@ export const StepThreeTestResultTypeAndLoinc = ({
                                       </Grid>
                                     </div>
                                   </Column>{" "}
+                                  <Column lg={16} md={8} sm={4}>
+                                    <div className="test-additional-fields__section">
+                                      <ResultFieldConditions
+                                        idPrefix={`additional-field-conditions-${fieldIndex}`}
+                                        field={field}
+                                        disabled={!isEditable}
+                                        fields={normalizedAdditionalFields
+                                          .filter(
+                                            (candidate, index) =>
+                                              index !== fieldIndex &&
+                                              candidate.active !== false &&
+                                              candidate.fieldType !==
+                                                "DOCUMENT" &&
+                                              normalizeAdditionalFieldKey(
+                                                candidate,
+                                              ),
+                                          )
+                                          .map((candidate) => ({
+                                            ...candidate,
+                                            fieldKey:
+                                              normalizeAdditionalFieldKey(
+                                                candidate,
+                                              ),
+                                            options: (
+                                              candidate.options || []
+                                            ).map((option) => ({
+                                              ...option,
+                                              optionKey:
+                                                option.optionKey ||
+                                                toCodeCandidate(
+                                                  option.optionLabel,
+                                                ),
+                                            })),
+                                          }))}
+                                        onChange={(metadataJson) =>
+                                          handleAdditionalFieldChange(
+                                            fieldIndex,
+                                            "metadataJson",
+                                            metadataJson,
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                  </Column>
                                   {fieldType === "DOCUMENT" && (
                                     <Column lg={16} md={8} sm={4}>
                                       <div className="test-additional-fields__section">

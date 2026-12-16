@@ -4847,5 +4847,12 @@
   "order.additional.fields.filter.all": "All",
   "order.additional.fields.noOrder": "No order",
   "professionalProfile.fields.moveUp": "Move {field} up",
-  "professionalProfile.fields.moveDown": "Move {field} down"
+  "professionalProfile.fields.moveDown": "Move {field} down",
+  "test.additionalFields.conditions.enable": "Apply conditions",
+  "test.additionalFields.conditions.invalid": "Complete the conditions using other active fields of this test.",
+  "test.additionalFields.conditions.logic": "Match",
+  "test.additionalFields.conditions.all": "All conditions",
+  "test.additionalFields.conditions.any": "Any condition",
+  "test.additionalFields.conditions.visibleWhen": "Show when",
+  "test.additionalFields.conditions.requiredWhen": "Require when"
 }

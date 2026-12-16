@@ -1,5 +1,10 @@
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import {
+  resultConditionContext,
+  isResultFieldVisible,
+  isResultFieldRequired,
+} from "../utils/resultFieldRules";
+import {
   captureAdditionalFieldBaseline,
   buildAdditionalFieldPatch,
   resolveAdditionalFieldConflict,
@@ -636,11 +641,20 @@ const getTubeActivationCount = (fieldDefinition) => {
 };
 
 const getVisibleAdditionalFields = (data, fieldDefinitions) => {
-  const definitions = Array.isArray(fieldDefinitions) ? fieldDefinitions : [];
+  const allDefinitions = Array.isArray(fieldDefinitions)
+    ? fieldDefinitions
+    : [];
+  const context = resultConditionContext(
+    allDefinitions,
+    data?.additionalFieldValues,
+  );
+  const definitions = allDefinitions.filter((field) =>
+    isResultFieldVisible(field, context),
+  );
   const primaryMetadata = parseAdditionalFieldMetadata({
     metadataJson: data?.resultDisplayConfigJson,
   });
-  const selectorField = definitions.find(isTubeSelectorFieldDefinition);
+  const selectorField = allDefinitions.find(isTubeSelectorFieldDefinition);
   const selectorRawValue = primaryMetadata?.tubeSelector?.enabled
     ? data?.resultValue
     : selectorField?.fieldKey
@@ -3141,7 +3155,11 @@ export function SearchResults(props) {
       Object.prototype.hasOwnProperty.call(data.additionalFieldValues, fieldKey)
         ? data.additionalFieldValues[fieldKey]
         : "";
-    const fieldLabel = fieldDefinition?.displayName || fieldKey;
+    const conditionContext = resultConditionContext(
+      data?.additionalFieldDefinitions,
+      data?.additionalFieldValues,
+    );
+    const fieldLabel = `${fieldDefinition?.displayName || fieldKey}${isResultFieldRequired(fieldDefinition, conditionContext) ? " *" : ""}`;
     const fieldMetadata = parseAdditionalFieldMetadata(fieldDefinition);
     const inputId = `additional-field-${data.id}-${fieldKey}`;
 

@@ -112,4 +112,24 @@ public class AlternateFlowResultCompletionTest {
     private String status(boolean alwaysValidate) {
         return ReflectionTestUtils.invokeMethod(controller, "getStatusForTestResult", item, alwaysValidate);
     }
+
+    @Test
+    public void conditionalRequirementsAlsoGateAdditionalOnlyTestsInNormalOrders() {
+        when(workflow.isResultsOnlyAnalysis("80")).thenReturn(false);
+        item.setResultDisplayConfigJson("{\"active\":false}");
+        var trigger = new TestAdditionalFieldPayload();
+        trigger.setFieldKey("outcome");
+        var detail = new TestAdditionalFieldPayload();
+        detail.setFieldKey("detail");
+        detail.setMetadataJson("{\"rules\":{\"requiredWhen\":[{\"fieldKey\":\"outcome\",\"operator\":\"equals\",\"value\":\"positive\"}]}}");
+        item.setAdditionalFieldDefinitions(List.of(trigger, detail));
+        item.setAdditionalFieldValues(Map.of("outcome", "positive"));
+        assertEquals("NotStarted", status(true));
+        item.setAdditionalFieldValues(Map.of("outcome", "positive", "detail", "Ready"));
+        assertEquals("TechnicalAcceptance", status(true));
+        detail.setMetadataJson("{\"rules\":{\"visibleWhen\":[{\"fieldKey\":\"outcome\",\"operator\":\"equals\",\"value\":\"positive\"}]}}");
+        detail.setRequired(true);
+        item.setAdditionalFieldValues(Map.of("outcome", "negative"));
+        assertEquals("TechnicalAcceptance", status(true));
+    }
 }
