@@ -4751,5 +4751,12 @@
   "order.additional.fields.filter.all": "Tous",
   "order.additional.fields.noOrder": "Sans ordre",
   "professionalProfile.fields.moveUp": "Monter {field}",
-  "professionalProfile.fields.moveDown": "Descendre {field}"
+  "professionalProfile.fields.moveDown": "Descendre {field}",
+  "test.additionalFields.conditions.enable": "Appliquer des conditions",
+  "test.additionalFields.conditions.invalid": "Complétez les conditions avec les autres champs actifs de cet examen.",
+  "test.additionalFields.conditions.logic": "Satisfaire",
+  "test.additionalFields.conditions.all": "Toutes les conditions",
+  "test.additionalFields.conditions.any": "Au moins une condition",
+  "test.additionalFields.conditions.visibleWhen": "Afficher lorsque",
+  "test.additionalFields.conditions.requiredWhen": "Rendre obligatoire lorsque"
 }

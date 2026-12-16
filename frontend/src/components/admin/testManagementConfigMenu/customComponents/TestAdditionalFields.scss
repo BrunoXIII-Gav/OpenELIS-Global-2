@@ -110,6 +110,36 @@
     row-gap: spacing.$spacing-05;
   }
 
+  &__conditions {
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+
+    .additional-field-config__rules,
+    .additional-field-config__condition-group {
+      margin-block-start: spacing.$spacing-05;
+    }
+
+    .additional-field-config__group-header {
+      display: flex;
+      align-items: center;
+      gap: spacing.$spacing-05;
+      margin-block-end: spacing.$spacing-03;
+
+      h3,
+      h4,
+      h5,
+      h6 {
+        @include type.type-style("heading-compact-01");
+      }
+    }
+
+    .additional-field-config__condition-row {
+      row-gap: spacing.$spacing-03;
+      margin-block-end: spacing.$spacing-04;
+    }
+  }
+
   &__reorder {
     display: inline-block;
     vertical-align: middle;
