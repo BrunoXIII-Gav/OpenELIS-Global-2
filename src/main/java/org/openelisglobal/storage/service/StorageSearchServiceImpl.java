@@ -43,6 +43,13 @@ public class StorageSearchServiceImpl implements StorageSearchService {
         }
 
         String normalizedQuery = query.trim().toLowerCase();
+        if (query.trim().matches("OE-SI-[1-9][0-9]*")) {
+            String id = query.trim().substring(6);
+            return allSamples.stream()
+                    .filter(item -> id.equals(String.valueOf(item.get("id")))
+                            || id.equals(String.valueOf(item.get("sampleItemId"))))
+                    .collect(java.util.stream.Collectors.toList());
+        }
         String searchableFieldAccession = resolveAccessionBySearchableFieldValue(query);
         List<Map<String, Object>> filtered = new ArrayList<>();
 

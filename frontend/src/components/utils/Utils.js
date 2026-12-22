@@ -15,6 +15,12 @@ const fetchWithSessionRecovery = (endPoint, options) =>
       // Stop response callbacks; they must not parse login HTML or report a save.
       throw new SamlSessionRecoveryRequired();
     }
+    if (
+      response?.headers?.get?.("X-OpenELIS-Error-Code") ===
+      "sample.cug.ambiguous"
+    ) {
+      window.dispatchEvent(new CustomEvent("openelis:ambiguous-cug"));
+    }
     return response;
   });
 
@@ -61,7 +67,12 @@ const notifyIfAccessDenied = (response, options = {}) => {
 // Compatibility for existing callers: expiry now offers SAML recovery.
 export const redirectToPortalOnSamlExpiry = requestSamlSessionRecovery;
 
-export const getFromOpenElisServer = (endPoint, callback, signal = null) => {
+export const getFromOpenElisServer = (
+  endPoint,
+  callback,
+  signal = null,
+  options = {},
+) => {
   fetchWithSessionRecovery(
     endPoint,
 
@@ -78,7 +89,7 @@ export const getFromOpenElisServer = (endPoint, callback, signal = null) => {
       //     throw "No Login Session";
       // }
       if (!response.ok) {
-        notifyIfAccessDenied(response);
+        notifyIfAccessDenied(response, options);
         callback(undefined);
         return;
       }

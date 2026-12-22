@@ -796,18 +796,17 @@ public class AccessionValidationRestController extends BaseResultValidationContr
     }
 
     private List<AnalysisItem> filterAnalysisItemsBySampleItem(List<AnalysisItem> resultList, SampleItem sampleItem) {
-        if (sampleItem == null || StringUtils.isBlank(sampleItem.getCugCode()) || resultList == null
+        if (sampleItem == null || StringUtils.isBlank(sampleItem.getId()) || resultList == null
                 || resultList.isEmpty()) {
             return resultList;
         }
 
-        String targetCug = sampleItem.getCugCode().trim();
         List<AnalysisItem> filtered = new ArrayList<>();
         for (AnalysisItem item : resultList) {
             if (item == null) {
                 continue;
             }
-            if (StringUtils.equalsIgnoreCase(StringUtils.trimToEmpty(item.getCugCode()), targetCug)) {
+            if (sampleItem.getId().equals(item.getSampleItemId())) {
                 filtered.add(item);
             }
         }

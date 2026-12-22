@@ -124,7 +124,7 @@ public class SampleCugServiceImpl implements SampleCugService {
         Map<SampleItem, String> replacements = new java.util.LinkedHashMap<>();
         var codes = new java.util.HashSet<String>();
         for (SampleItem item : items) {
-            if (StringUtils.isBlank(item.getCugCode()))
+            if (item.isVoided() || StringUtils.isBlank(item.getCugCode()))
                 continue;
             CugComponents parsed = tryParseCugComponents(item.getCugCode());
             if (parsed == null || parsed.suffix < 1 || !previous.equals(Long.toString(parsed.prefix))
@@ -205,9 +205,8 @@ public class SampleCugServiceImpl implements SampleCugService {
             return;
         }
         sampleCugReservationDAO.releaseConsumedValue(code, item.getSample().getId(), patientId);
-        auditPrefixChange(UUID.randomUUID().toString(), patientId, "SampleItem", item.getId(), "cugCode",
-                "sample.cug.label", code, null, currentUserId, item, "/rest/SampleEdit");
-        item.setCugCode(null);
+        // Keep the clinical identifier on the annulled specimen. Only its active
+        // reservation is released; the immutable specimen ID disambiguates reuse.
         item.setSysUserId(currentUserId);
     }
 
@@ -231,20 +230,38 @@ public class SampleCugServiceImpl implements SampleCugService {
         if (request.getSampleOffset() < 0 || request.getSampleOffset() > 1000) {
             throw new IllegalArgumentException("Invalid sample offset");
         }
-        String next = nextCode(prefix, history, getActiveReservedCugsForPatient(patientId), List.of());
-        long suffix = parseCugComponents(next).suffix;
-        if (Long.MAX_VALUE - suffix < request.getSampleOffset()) {
-            throw new IllegalArgumentException("sample.cug.suffix.exhausted");
-        }
-        return new SampleCugPreviewResponse(prefix + "." + (suffix + request.getSampleOffset()));
+        return new SampleCugPreviewResponse(nextCode(prefix, sampleItemDAO.findActiveCugCodesByPatientId(patientId),
+                getActiveReservedCugsForPatient(patientId), List.of(), request.getSampleOffset()));
     }
 
     private String nextCode(long prefix, List<String> history, List<String> reserved, List<String> existing) {
-        long suffix = Math.max(extractMaxSuffixForPrefix(history, prefix),
-                Math.max(extractMaxSuffixForPrefix(reserved, prefix), extractMaxSuffixForPrefix(existing, prefix)));
-        if (suffix == Long.MAX_VALUE)
+        return nextCode(prefix, history, reserved, existing, 0);
+    }
+
+    private String nextCode(long prefix, List<String> history, List<String> reserved, List<String> existing,
+            int offset) {
+        var occupied = new java.util.TreeSet<Long>();
+        for (var codes : List.of(history, reserved, existing)) {
+            for (var code : codes) {
+                CugComponents parts = tryParseCugComponents(code);
+                if (parts != null && parts.prefix == prefix && parts.suffix > 0)
+                    occupied.add(parts.suffix);
+            }
+        }
+        long candidate = 1;
+        long remaining = offset;
+        for (long suffix : occupied) {
+            long gap = suffix - candidate;
+            if (remaining < gap)
+                return prefix + "." + (candidate + remaining);
+            remaining -= gap;
+            if (suffix == Long.MAX_VALUE)
+                throw new IllegalArgumentException("sample.cug.suffix.exhausted");
+            candidate = suffix + 1;
+        }
+        if (Long.MAX_VALUE - candidate < remaining)
             throw new IllegalArgumentException("sample.cug.suffix.exhausted");
-        return prefix + "." + (suffix + 1);
+        return prefix + "." + (candidate + remaining);
     }
 
     @Override
@@ -561,13 +578,9 @@ public class SampleCugServiceImpl implements SampleCugService {
             prefix = prefixes.allocate(actorId);
         }
 
-        long maxSuffix = 0L;
-        maxSuffix = Math.max(maxSuffix, extractMaxSuffixForPrefix(historicalCugs, prefix));
-        maxSuffix = Math.max(maxSuffix, extractMaxSuffixForPrefix(activeReservedCugs, prefix));
-        maxSuffix = Math.max(maxSuffix, extractMaxSuffixForPrefix(existingCugs, prefix));
-        if (maxSuffix == Long.MAX_VALUE)
-            throw new IllegalArgumentException("sample.cug.suffix.exhausted");
-        return prefix + "." + (maxSuffix + 1);
+        List<String> active = StringUtils.isBlank(patientId) ? List.of()
+                : sampleItemDAO.findActiveCugCodesByPatientId(patientId);
+        return nextCode(prefix, active, activeReservedCugs, existingCugs);
     }
 
     private List<String> getActiveReservedCugsForPatient(String patientId) {

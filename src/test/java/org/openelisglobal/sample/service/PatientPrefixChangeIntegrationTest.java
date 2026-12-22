@@ -112,9 +112,7 @@ public class PatientPrefixChangeIntegrationTest {
             return null;
         });
         assertEquals(1,
-                scalar("select count(*) from clinlims.sample_item where id=2 and cug_code is null and voided=true"));
-        assertEquals(1, scalar(
-                "select count(*) from clinlims.audit_event where source='/rest/SampleEdit' and sample_item_id='2' and old_value='5004.2' and new_value is null"));
+                scalar("select count(*) from clinlims.sample_item where id=2 and cug_code='5004.2' and voided=true"));
         var request = new SampleCugPreviewRequest();
         request.setPatientId("10");
         request.setReservationContextId("reuse-removed-sample");
@@ -134,7 +132,21 @@ public class PatientPrefixChangeIntegrationTest {
             em.persist(collection.item);
             return null;
         });
-        assertEquals(1, scalar("select count(*) from clinlims.sample_item where cug_code='5004.2'"));
+        assertEquals(2, scalar("select count(*) from clinlims.sample_item where cug_code='5004.2'"));
+        assertThrows(org.openelisglobal.sample.exception.AmbiguousCugException.class,
+                () -> tx.execute(s -> items.findSampleItemByCugCode("5004.2")));
+        assertEquals("2", tx.execute(s -> items.findSampleItemByCugCode("OE-SI-2").getId()));
+        assertEquals("5", tx.execute(s -> items.findSampleItemByCugCode("OE-SI-5").getId()));
+        assertEquals("20", tx.execute(s -> items.findSampleByCugCode("OE-SI-5").getId()));
+        assertThrows(RuntimeException.class, () -> tx.execute(s -> {
+            var duplicate = new SampleItem();
+            duplicate.setId("6");
+            duplicate.setCugCode("5004.2");
+            duplicate.setVoided(false);
+            em.persist(duplicate);
+            em.flush();
+            return null;
+        }));
         assertEquals(1, scalar("select count(*) from clinlims.sample_item where id=1 and cug_code='5004.1'"));
         tx.execute(status -> {
             var first = new org.openelisglobal.common.rest.provider.bean.homedashboard.OrderDisplayBean();

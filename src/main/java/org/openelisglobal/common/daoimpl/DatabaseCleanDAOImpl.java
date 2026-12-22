@@ -16,17 +16,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class DatabaseCleanDAOImpl extends BaseDAOImpl<ArchivedAuditEvent, String> implements DatabaseCleanDAO {
     // Children precede parents. Never include catalog entities, professionals,
     // users, storage locations, sequences or business-number counters here.
-    private static final List<String> CLINICAL_ENTITIES = List.of("AnalysisValidationApproval", "AnalysisTubeUsage",
-            "AnalysisTubeLabel", "AnalysisAdditionalFieldValue", "SampleItemAdditionalFieldValue",
-            "SampleOrderAdditionalFieldFile", "SampleOrderAdditionalFieldValue", "PatientAdditionalFieldValue",
-            "SampleStorageMovement", "SampleStorageAssignment", "ReferralResult", "ReferringTestResult", "Referral",
-            "ResultInventory", "ResultSignature", "AnalysisQaEventAction", "AnalysisQaEvent", "SampleQaEventAction",
-            "SampleQaEvent", "NceSpecimen", "NceActionLog", "NcEvent", "Note", "ObservationHistory",
-            "SampleCugReservation", "SampleProject", "SampleOrganization", "SampleHuman", "SampleNewborn",
-            "SampleEnvironmental", "SampleTracking", "SamplePdf", "SampleItemAliquotRelationship", "AnalyzerResults",
-            "SampleRequester", "DocumentTrack", "ReportExternalExport", "ReportExternalImport", "PatientIdentity",
-            "PatientContact", "PatientPatientType", "PatientRelation", "PatientPhoto", "PatientMergeAudit",
-            "QaObservation");
+    private static final List<String> CLINICAL_ENTITIES = List.of("OrderLifecycleEvent", "SampleLifecycleEvent",
+            "ResultLifecycleEvent", "AnalysisValidationApproval", "AnalysisTubeUsage", "AnalysisTubeLabel",
+            "AnalysisAdditionalFieldValue", "SampleItemAdditionalFieldValue", "SampleOrderAdditionalFieldFile",
+            "SampleOrderAdditionalFieldValue", "PatientAdditionalFieldValue", "SampleStorageMovement",
+            "SampleStorageAssignment", "ReferralResult", "ReferringTestResult", "Referral", "ResultInventory",
+            "ResultSignature", "AnalysisQaEventAction", "AnalysisQaEvent", "SampleQaEventAction", "SampleQaEvent",
+            "NceSpecimen", "NceActionLog", "NcEvent", "Note", "ObservationHistory", "SampleCugReservation",
+            "SampleProject", "SampleOrganization", "SampleHuman", "SampleNewborn", "SampleEnvironmental",
+            "SampleTracking", "SamplePdf", "SampleItemAliquotRelationship", "AnalyzerResults", "SampleRequester",
+            "DocumentTrack", "ReportExternalExport", "ReportExternalImport", "PatientIdentity", "PatientContact",
+            "PatientPatientType", "PatientRelation", "PatientPhoto", "PatientMergeAudit", "QaObservation");
 
     public DatabaseCleanDAOImpl() {
         super(ArchivedAuditEvent.class);

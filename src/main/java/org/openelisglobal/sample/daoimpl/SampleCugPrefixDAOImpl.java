@@ -83,6 +83,9 @@ public class SampleCugPrefixDAOImpl extends BaseDAOImpl<SampleCugCounter, String
 
     @Override
     public boolean isPrefixReferenced(long prefix, Timestamp now) {
+        if (!entityManager.createQuery("select r.id from RetiredPatientCode r where r.prefix = :prefix", String.class)
+                .setParameter("prefix", prefix).setMaxResults(1).getResultList().isEmpty())
+            return true;
         if (!entityManager.createQuery("select p.id from PatientCugPrefix p where p.prefix = :prefix", String.class)
                 .setParameter("prefix", prefix).setMaxResults(1).getResultList().isEmpty())
             return true;

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+ <changeSet id="110-sample-cascade-annulment" author="openelis">
+  <createTable schemaName="clinlims" tableName="sample_lifecycle_event">
+   <column name="id" type="varchar(36)"><constraints nullable="false" primaryKey="true"/></column>
+   <column name="operation_id" type="varchar(36)"><constraints nullable="false"/></column>
+   <column name="sample_item_id" type="numeric(10,0)"><constraints nullable="false" unique="true"/></column>
+   <column name="root_sample_item_id" type="numeric(10,0)"><constraints nullable="false"/></column>
+   <column name="previous_status_id" type="numeric(10,0)"></column>
+   <column name="canceled_status_id" type="numeric(10,0)"><constraints nullable="false"/></column>
+   <column name="reason" type="varchar(2000)"><constraints nullable="false"/></column>
+   <column name="actor_id" type="varchar(40)"><constraints nullable="false"/></column>
+   <column name="actor_name" type="varchar(256)"></column>
+   <column name="occurred_at" type="timestamp"><constraints nullable="false"/></column>
+   <column name="last_updated" type="timestamp"></column>
+  </createTable>
+  <addForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="sample_lifecycle_event" baseColumnNames="sample_item_id" referencedTableSchemaName="clinlims" referencedTableName="sample_item" referencedColumnNames="id" constraintName="fk_sample_lifecycle_item"/>
+  <addForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="sample_lifecycle_event" baseColumnNames="root_sample_item_id" referencedTableSchemaName="clinlims" referencedTableName="sample_item" referencedColumnNames="id" constraintName="fk_sample_lifecycle_root"/>
+  <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION clinlims.guard_sample_lifecycle_event() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF TG_OP='DELETE' AND (clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('SampleLifecycleEvent',OLD.id::text)) THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'Sample annulment history is immutable';
+END $$;
+CREATE TRIGGER sample_lifecycle_event_immutable BEFORE UPDATE OR DELETE ON clinlims.sample_lifecycle_event FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_lifecycle_event();
+CREATE FUNCTION clinlims.guard_sample_disposition() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP<>'INSERT' AND clinlims.patient_suppression_allows('SampleItem',OLD.id::text) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP='INSERT' OR TG_OP='UPDATE' AND NEW.parent_sample_item_id IS DISTINCT FROM OLD.parent_sample_item_id THEN
+  PERFORM 1 FROM clinlims.sample_item WHERE id=NEW.parent_sample_item_id FOR SHARE;
+  IF EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event WHERE sample_item_id=NEW.parent_sample_item_id) THEN RAISE EXCEPTION 'sample.lifecycle.closed'; END IF;
+ END IF;
+ IF TG_OP='INSERT' OR NOT EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event WHERE sample_item_id=OLD.id) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP='UPDATE' AND EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event e WHERE e.sample_item_id=OLD.id
+  AND OLD.status_id IS NOT DISTINCT FROM e.previous_status_id AND NEW.status_id=e.canceled_status_id
+  AND NEW.cancellation_reason=e.reason AND NEW.voided=true
+  AND (to_jsonb(OLD)-ARRAY['status_id','voided','cancellation_reason','lastupdated','fhir_uuid']) IS NOT DISTINCT FROM
+      (to_jsonb(NEW)-ARRAY['status_id','voided','cancellation_reason','lastupdated','fhir_uuid'])) THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' AND (to_jsonb(OLD)-ARRAY['lastupdated','fhir_uuid']) IS NOT DISTINCT FROM (to_jsonb(NEW)-ARRAY['lastupdated','fhir_uuid']) THEN RETURN NEW; END IF;
+ RAISE EXCEPTION 'sample.lifecycle.closed';
+END $$;
+CREATE TRIGGER sample_item_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_item FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition();
+CREATE FUNCTION clinlims.guard_sample_disposition_analysis() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+DECLARE old_item numeric; new_item numeric;
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP<>'INSERT' THEN old_item=OLD.sampitem_id; IF clinlims.patient_suppression_allows('Analysis',OLD.id::text) THEN RETURN COALESCE(NEW,OLD); END IF; END IF;
+ IF TG_OP<>'DELETE' THEN new_item=NEW.sampitem_id; END IF;
+ IF TG_OP='INSERT' OR TG_OP='UPDATE' AND old_item IS DISTINCT FROM new_item THEN
+  PERFORM 1 FROM clinlims.sample_item WHERE id=new_item FOR SHARE;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event WHERE sample_item_id IN(old_item,new_item)) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP='UPDATE' AND (to_jsonb(OLD)-ARRAY['lastupdated','fhir_uuid','sys_user_id','printed_date','corrected']) IS NOT DISTINCT FROM
+    (to_jsonb(NEW)-ARRAY['lastupdated','fhir_uuid','sys_user_id','printed_date','corrected']) THEN RETURN NEW; END IF;
+ RAISE EXCEPTION 'sample.lifecycle.closed';
+END $$;
+CREATE TRIGGER analysis_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_analysis();
+CREATE FUNCTION clinlims.guard_sample_disposition_child() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+DECLARE old_id numeric; new_id numeric; old_row jsonb; new_row jsonb;
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP<>'INSERT' THEN old_row=to_jsonb(OLD); END IF;
+ IF TG_OP<>'DELETE' THEN new_row=to_jsonb(NEW); END IF;
+ IF TG_TABLE_NAME='result_file' THEN
+  PERFORM 1 FROM clinlims.analysis WHERE result_file_id IN((old_row->>'id')::numeric,(new_row->>'id')::numeric) ORDER BY id FOR SHARE;
+  IF EXISTS(SELECT 1 FROM clinlims.analysis a JOIN clinlims.sample_lifecycle_event e ON e.sample_item_id=a.sampitem_id
+    WHERE a.result_file_id IN((old_row->>'id')::numeric,(new_row->>'id')::numeric)
+    AND NOT clinlims.patient_suppression_allows('Analysis',a.id::text)) THEN RAISE EXCEPTION 'sample.lifecycle.closed'; END IF;
+  RETURN COALESCE(NEW,OLD);
+ ELSIF TG_TABLE_NAME='result_signature' THEN
+  SELECT analysis_id INTO old_id FROM clinlims.result WHERE id=(old_row->>'result_id')::numeric;
+  SELECT analysis_id INTO new_id FROM clinlims.result WHERE id=(new_row->>'result_id')::numeric;
+ ELSE old_id=(old_row->>'analysis_id')::numeric;new_id=(new_row->>'analysis_id')::numeric; END IF;
+ PERFORM 1 FROM clinlims.analysis WHERE id IN(old_id,new_id) ORDER BY id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM clinlims.analysis a JOIN clinlims.sample_lifecycle_event e ON e.sample_item_id=a.sampitem_id
+  WHERE a.id IN(old_id,new_id) AND NOT clinlims.patient_suppression_allows('Analysis',a.id::text)) THEN RAISE EXCEPTION 'sample.lifecycle.closed'; END IF;
+ RETURN COALESCE(NEW,OLD);
+END $$;
+CREATE FUNCTION clinlims.guard_annulled_aliquot_link() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN NEW; END IF;
+ PERFORM 1 FROM clinlims.sample_item WHERE id IN(NEW.parent_sample_item_id,NEW.child_sample_item_id) ORDER BY id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event WHERE sample_item_id IN(NEW.parent_sample_item_id,NEW.child_sample_item_id)) THEN RAISE EXCEPTION 'sample.lifecycle.closed'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER aliquot_sample_disposition BEFORE INSERT OR UPDATE ON clinlims.sample_item_aliquot_relationship FOR EACH ROW EXECUTE FUNCTION clinlims.guard_annulled_aliquot_link();
+CREATE FUNCTION clinlims.guard_annulled_specimen_field() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+DECLARE old_id numeric;new_id numeric;
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP<>'INSERT' THEN old_id=OLD.sample_item_id; END IF;
+ IF TG_OP<>'DELETE' THEN new_id=NEW.sample_item_id; END IF;
+ PERFORM 1 FROM clinlims.sample_item WHERE id IN(old_id,new_id) ORDER BY id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event e WHERE e.sample_item_id IN(old_id,new_id)
+  AND NOT clinlims.patient_suppression_allows('SampleItem',e.sample_item_id::text)) THEN RAISE EXCEPTION 'sample.lifecycle.closed'; END IF;
+ RETURN COALESCE(NEW,OLD);
+END $$;
+CREATE TRIGGER sample_field_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_item_additional_field_value FOR EACH ROW EXECUTE FUNCTION clinlims.guard_annulled_specimen_field();
+]]></sql>
+  <sql>CREATE TRIGGER result_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.result FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_child()</sql>
+  <sql>CREATE TRIGGER analysis_additional_field_value_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis_additional_field_value FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_child()</sql>
+  <sql>CREATE TRIGGER analysis_additional_field_file_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis_additional_field_file FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_child()</sql>
+  <sql>CREATE TRIGGER analysis_validation_approval_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis_validation_approval FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_child()</sql>
+  <sql>CREATE TRIGGER result_signature_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.result_signature FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_child()</sql>
+  <sql>CREATE TRIGGER result_file_sample_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.result_file FOR EACH ROW EXECUTE FUNCTION clinlims.guard_sample_disposition_child()</sql>
+  <rollback>
+   <sql splitStatements="false"><![CDATA[DO $$ BEGIN IF EXISTS(SELECT 1 FROM clinlims.sample_lifecycle_event) THEN RAISE EXCEPTION 'Sample annulment history exists; retain it before rollback'; END IF; END $$;]]></sql>
+   <sql>DROP TRIGGER result_sample_disposition ON clinlims.result</sql>
+   <sql>DROP TRIGGER analysis_additional_field_value_sample_disposition ON clinlims.analysis_additional_field_value</sql>
+   <sql>DROP TRIGGER analysis_additional_field_file_sample_disposition ON clinlims.analysis_additional_field_file</sql>
+   <sql>DROP TRIGGER analysis_validation_approval_sample_disposition ON clinlims.analysis_validation_approval</sql>
+   <sql>DROP TRIGGER result_signature_sample_disposition ON clinlims.result_signature</sql>
+   <sql>DROP TRIGGER result_file_sample_disposition ON clinlims.result_file</sql>
+   <sql>DROP TRIGGER sample_field_disposition ON clinlims.sample_item_additional_field_value</sql>
+   <sql>DROP TRIGGER aliquot_sample_disposition ON clinlims.sample_item_aliquot_relationship</sql>
+   <sql>DROP TRIGGER analysis_sample_disposition ON clinlims.analysis</sql>
+   <sql>DROP TRIGGER sample_item_disposition ON clinlims.sample_item</sql>
+   <sql>DROP FUNCTION clinlims.guard_annulled_specimen_field()</sql>
+   <sql>DROP FUNCTION clinlims.guard_annulled_aliquot_link()</sql>
+   <sql>DROP FUNCTION clinlims.guard_sample_disposition_child()</sql>
+   <sql>DROP FUNCTION clinlims.guard_sample_disposition_analysis()</sql>
+   <sql>DROP FUNCTION clinlims.guard_sample_disposition()</sql>
+   <dropTable schemaName="clinlims" tableName="sample_lifecycle_event"/>
+   <sql>DROP FUNCTION clinlims.guard_sample_lifecycle_event()</sql>
+  </rollback>
+ </changeSet>
+</databaseChangeLog>

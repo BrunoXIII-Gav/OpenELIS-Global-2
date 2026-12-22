@@ -51,6 +51,16 @@ public class SampleStorageServiceImplTest {
     }
 
     @Test
+    public void annulledSpecimenIsAbsentFromStorageEvenWhenAnAssignmentRemainsForAudit() {
+        var item = new SampleItem();
+        item.setId("200");
+        item.setVoided(true);
+        when(sampleItemDAO.getAllSampleItems()).thenReturn(List.of(item));
+        when(sampleStorageAssignmentDAO.getAll()).thenReturn(new ArrayList<>());
+        assertTrue(sampleStorageService.getAllSamplesWithAssignments().isEmpty());
+    }
+
+    @Test
     public void testGetSampleAssignments_WithPageable_ReturnsCorrectPageSize() {
         // Arrange
         Pageable pageable = PageRequest.of(0, 25);

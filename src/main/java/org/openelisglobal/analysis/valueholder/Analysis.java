@@ -39,6 +39,16 @@ import org.openelisglobal.test.valueholder.TestSection;
 
 public class Analysis extends BaseObject<String> implements NoteObject {
 
+    private String cancellationReason;
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public void setCancellationReason(String value) {
+        cancellationReason = value;
+    }
+
     private static final long serialVersionUID = 1L;
 
     private String id;

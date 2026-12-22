@@ -4,6 +4,18 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
     <changeSet id="cug-test-baseline" author="openelis">
+        <createTable tableName="retired_patient_code">
+            <column name="id" type="varchar(36)">
+                <constraints primaryKey="true" />
+            </column>
+            <column name="prefix" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="operation_id" type="varchar(36)">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_updated" type="timestamp" />
+        </createTable>
         <createTable tableName="patient">
             <column name="id" type="NUMERIC(10,0)">
                 <constraints primaryKey="true" />

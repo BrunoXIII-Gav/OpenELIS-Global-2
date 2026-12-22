@@ -250,7 +250,9 @@ public class SampleManagementAlternateOrderFlowTest {
 
     @Test
     public void staleScreenCannotCancelHistoricalAnalyses() {
-        assertThrows(IllegalStateException.class, () -> service.cancelTest(new CancelTestForm("80", "55"), "42"));
+        var cancel = new CancelTestForm("80", "55");
+        cancel.setReason("Synthetic cancellation");
+        assertThrows(IllegalStateException.class, () -> service.cancelTest(cancel, "42"));
         assertEquals("1", analysis.getStatusId());
         verify(analyses, never()).update(any(Analysis.class));
     }

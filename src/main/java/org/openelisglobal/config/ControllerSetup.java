@@ -65,6 +65,12 @@ public class ControllerSetup extends ResponseEntityExceptionHandler {
                 .body(Map.of("code", OrderDocumentConsentRequiredException.CODE, "fieldKey", ex.getFieldKey()));
     }
 
+    @ExceptionHandler(org.openelisglobal.sample.exception.AmbiguousCugException.class)
+    protected ResponseEntity<Object> handleAmbiguousCug(org.openelisglobal.sample.exception.AmbiguousCugException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).header("X-OpenELIS-Error-Code", ex.CODE).body(Map.of("code",
+                ex.CODE, "message", org.openelisglobal.internationalization.MessageUtil.getMessage(ex.CODE)));
+    }
+
     @ExceptionHandler(value = { RuntimeException.class })
     protected ResponseEntity<Object> handleRuntimeException(RuntimeException ex, WebRequest request) {
         LogEvent.logError(ex);
@@ -85,9 +91,10 @@ public class ControllerSetup extends ResponseEntityExceptionHandler {
      */
     static java.util.Optional<ResponseEntity<Object>> deliveredLockResponse(Throwable ex) {
         for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
-            if (cause.getMessage() != null && cause.getMessage().contains(DELIVERED_LOCKED)) {
-                return java.util.Optional.of(new ResponseEntity<>(java.util.Map.of("error", DELIVERED_LOCKED),
-                        new HttpHeaders(), HttpStatus.CONFLICT));
+            for (String code : java.util.List.of(DELIVERED_LOCKED, "order.lifecycle.closed")) {
+                if (cause.getMessage() != null && cause.getMessage().contains(code))
+                    return java.util.Optional.of(new ResponseEntity<>(java.util.Map.of("error", code),
+                            new HttpHeaders(), HttpStatus.CONFLICT));
             }
         }
         return java.util.Optional.empty();

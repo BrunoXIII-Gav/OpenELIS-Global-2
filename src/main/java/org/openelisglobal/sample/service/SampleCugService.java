@@ -19,6 +19,7 @@ public interface SampleCugService {
 
     void lockPatientAndCheckPrefix(String patientId, String expectedPrefix);
 
+    /** Releases technical occupancy while retaining the annulled specimen's CUG. */
     void releaseRemovedSampleCug(SampleItem item, String patientId, String currentUserId);
 
     SampleCugPreviewResponse previewCugCode(SampleCugPreviewRequest request);

@@ -39,6 +39,15 @@ public class SampleCugReservationDAOImpl extends BaseDAOImpl<SampleCugReservatio
             return Optional.empty();
         }
 
+        // Patient allocation is serialized by the caller. Expired/canceled transport
+        // rows must not permanently consume a reusable suffix.
+        var inactive = entityManager
+                .createQuery("from SampleCugReservation r where r.reservedValue=:code "
+                        + "and (r.status='EXPIRED' or r.status='CANCELED')", SampleCugReservation.class)
+                .setParameter("code", reservation.getReservedValue()).setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        inactive.forEach(this::delete);
+        entityManager.flush();
         String sql = "insert into sample_cug_reservation ("
                 + "id, reserved_value, reservation_token, reservation_context_id, sample_id, patient_id, "
                 + "reserved_by_user_id, status, expires_at, sys_user_id, last_updated" + ") values ("

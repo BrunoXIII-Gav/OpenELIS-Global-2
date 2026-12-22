@@ -34,6 +34,8 @@ public class StorageAuthorizationServiceImpl implements StorageAuthorizationServ
     private StorageSampleScopeDAO storageSampleScopeDAO;
     @Autowired
     private SampleStorageAssignmentDAO sampleStorageAssignmentDAO;
+    @Autowired
+    private org.openelisglobal.sampleitem.dao.SampleItemDAO sampleItemDAO;
 
     @Override
     public boolean hasPermission(String userId, String actionKey) {
@@ -114,12 +116,16 @@ public class StorageAuthorizationServiceImpl implements StorageAuthorizationServ
         Set<String> permitted = getAccessibleSampleItemIdsForCurrentUser("read");
         Map<String, Map<String, String>> occupied = sampleStorageAssignmentDAO
                 .getOccupiedCoordinatesWithSampleInfo(boxId);
+        var ids = occupied.values().stream().map(item -> item.get("sampleItemId")).filter(java.util.Objects::nonNull)
+                .toList();
+        var annulled = new HashSet<>(sampleItemDAO.findVoidedSampleItemIds(ids));
         Map<String, Map<String, String>> result = new HashMap<>();
         occupied.forEach((coordinate, sample) -> result.put(coordinate,
-                permitted == null || permitted.contains(sample.get("sampleItemId")) ? new HashMap<>(sample)
-                        : Map.of()));
+                !annulled.contains(sample.get("sampleItemId"))
+                        && (permitted == null || permitted.contains(sample.get("sampleItemId"))) ? new HashMap<>(sample)
+                                : Map.of()));
         // Keep every occupied coordinate, including specimens whose identity is
-        // restricted.
+        // restricted or annulled. Annulment does not dispose of a physical tube.
         return result;
     }
 }

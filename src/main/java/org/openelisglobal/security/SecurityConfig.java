@@ -121,6 +121,9 @@ public class SecurityConfig {
     private UserDetailsService userDetailsService;
 
     @Autowired
+    private org.openelisglobal.security.login.LocalAccountStatusFilter localAccountStatusFilter;
+
+    @Autowired
     public void configureGlobalSecurity(AuthenticationManagerBuilder auth) throws Exception {
         auth.authenticationProvider(authenticationProvider());
     }
@@ -150,6 +153,8 @@ public class SecurityConfig {
                 // disable csrf as it is not needed for open pages
                 .csrf(csrf -> csrf.disable())
                 .headers(headers -> headers.frameOptions().sameOrigin().contentSecurityPolicy(CONTENT_SECURITY_POLICY));
+        http.addFilterBefore(localAccountStatusFilter,
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         return http.build();
     }
 
@@ -178,6 +183,8 @@ public class SecurityConfig {
                 .addFilterAt(SpringContext.getBean(BasicAuthFilter.class), BasicAuthenticationFilter.class)
                 // add security headers
                 .headers(headers -> headers.frameOptions().sameOrigin().contentSecurityPolicy(CONTENT_SECURITY_POLICY));
+        http.addFilterBefore(localAccountStatusFilter,
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         return http.build();
     }
 
@@ -306,6 +313,8 @@ public class SecurityConfig {
                 .authenticationManager(new ProviderManager(authenticationProvider))
 
         ;
+        http.addFilterBefore(localAccountStatusFilter,
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         return http.build();
     }
 
@@ -355,6 +364,8 @@ public class SecurityConfig {
                 .logout(logout -> logout.logoutSuccessHandler(oidcLogoutSuccessHandler()))
                 // add security headers
                 .headers(headers -> headers.frameOptions().sameOrigin().contentSecurityPolicy(CONTENT_SECURITY_POLICY));
+        http.addFilterBefore(localAccountStatusFilter,
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         return http.build();
     }
 
@@ -395,6 +406,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                 .x509(x509 -> x509.subjectPrincipalRegex("CN=(.*?)(?:,|$)"))
                 .userDetailsService(SpringContext.getBean(UserDetailsService.class)).csrf().disable();
+        http.addFilterBefore(localAccountStatusFilter,
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         return http.build();
     }
 
@@ -431,6 +444,8 @@ public class SecurityConfig {
                         "/api/OpenELIS-Global/rest/**"))
                 // add security headers
                 .headers(headers -> headers.frameOptions().sameOrigin().contentSecurityPolicy(CONTENT_SECURITY_POLICY));
+        http.addFilterBefore(localAccountStatusFilter,
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         return http.build();
     }
 

@@ -40,7 +40,9 @@ const table = (overrides = {}, props = {}) => (
 
 beforeEach(() => {
   jest.clearAllMocks();
-  getFromOpenElisServer.mockImplementation((_url, callback) => callback([]));
+  getFromOpenElisServer.mockImplementation((url, callback) =>
+    callback(url.includes("module-action-access") ? { allowed: true } : []),
+  );
 });
 
 test("an existing alternate specimen can explicitly associate a permitted test without claiming its unknown volume is exhausted", () => {

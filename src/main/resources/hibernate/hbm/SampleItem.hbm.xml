@@ -97,5 +97,7 @@
             <one-to-many
                 class="org.openelisglobal.sampleitem.valueholder.SampleItem" />
         </bag>
+        <property name="cancellationReason"
+            column="cancellation_reason" type="java.lang.String" />
     </class>
 </hibernate-mapping>

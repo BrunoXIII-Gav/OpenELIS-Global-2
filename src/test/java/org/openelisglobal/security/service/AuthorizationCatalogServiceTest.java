@@ -33,7 +33,7 @@ public class AuthorizationCatalogServiceTest {
         AuthorizationModule sampleManagement = authorizationCatalogService.getCatalog().modules().stream()
                 .filter(module -> "sample-management".equals(module.key())).findFirst().orElseThrow();
 
-        assertEquals(List.of("read", "receive", "update", "aliquot", "print", "export"),
+        assertEquals(List.of("read", "receive", "update", "void", "aliquot", "print", "export"),
                 sampleManagement.actions().stream().map(action -> action.key()).toList());
         assertEquals(
                 List.of("patient-identity", "patient-demographics", "reception", "collection", "clinical-data",
@@ -54,6 +54,24 @@ public class AuthorizationCatalogServiceTest {
         assertTrue(authorizationCatalogService.isKnownPermission("validation", "reopen-delivery"));
         assertFalse(authorizationCatalogService.isKnownPermission("administration", "reopen-delivery"));
         assertFalse(authorizationCatalogService.isKnownPermission("validation", "sign"));
+    }
+
+    @Test
+    public void deletionAndAnnulmentHaveIndependentPermissionsWithoutApprovalActions() {
+        assertTrue(authorizationCatalogService.isKnownPermission("patients", "delete"));
+        assertFalse(authorizationCatalogService.isKnownPermission("patients", "suppress"));
+        assertFalse(authorizationCatalogService.isKnownPermission("patients", "approve-suppression"));
+        assertTrue(authorizationCatalogService.isKnownPermission("sample-management", "void"));
+        assertTrue(authorizationCatalogService.isKnownPermission("orders", "void"));
+        assertTrue(authorizationCatalogService.isKnownPermission("results", "void"));
+        for (var module : authorizationCatalogService.getCatalog().modules()) {
+            if (module.key().equals("sample-management") || module.key().equals("orders"))
+                assertEquals(
+                        module.key().equals("orders") ? "authorization.action.void-order"
+                                : "authorization.action.void-sample",
+                        module.actions().stream().filter(a -> a.key().equals("void")).findFirst().orElseThrow()
+                                .labelKey());
+        }
     }
 
     @Test

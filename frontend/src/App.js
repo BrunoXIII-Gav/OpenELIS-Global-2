@@ -25,6 +25,7 @@ import { loadAndApplyBranding } from "./components/utils/BrandingUtils";
 import "./App.css";
 import { languages } from "./languages";
 import config from "./config.json";
+import AmbiguousCugNotice from "./components/resultLifecycle/AmbiguousCugNotice";
 import SessionRecoveryModal from "./components/security/SessionRecoveryModal";
 import {
   finishSamlSessionRecovery,
@@ -613,6 +614,7 @@ export default function App() {
       >
         <>
           <SessionRecoveryModal />
+          <AmbiguousCugNotice />
           <Router>
             <Layout onChangeLanguage={onChangeLanguage}>
               <Switch>

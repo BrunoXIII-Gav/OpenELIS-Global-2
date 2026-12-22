@@ -203,6 +203,16 @@ public class StorageSearchServiceImplTest {
     // ========== Sample Search Service Tests ==========
 
     @Test
+    public void permanentBarcodeMatchesOnlyTheExactSpecimenEvenWhenCugWasReused() throws Exception {
+        mockSamples.get(1).put("cugCode", mockSamples.get(0).get("cugCode"));
+        mockSamples.get(2).put("sampleItemExternalId", "OE-SI-1001-legacy");
+        when(sampleStorageService.getAllSamplesWithAssignments()).thenReturn(mockSamples);
+        var matches = searchService.searchSamples("OE-SI-1001");
+        assertEquals(1, matches.size());
+        assertEquals("1001", matches.get(0).get("id"));
+    }
+
+    @Test
     public void testSearchSamples_FiltersBySampleId() throws Exception {
         // Filter SampleItems by ID substring
         when(sampleStorageService.getAllSamplesWithAssignments()).thenReturn(mockSamples);

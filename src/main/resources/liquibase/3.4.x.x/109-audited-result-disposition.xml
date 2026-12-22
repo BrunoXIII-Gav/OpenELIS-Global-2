@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+<changeSet id="109-audited-result-disposition" author="openelis">
+<modifyDataType schemaName="clinlims" tableName="analysis" columnName="amendment_reason" newDataType="varchar(2000)"/>
+<createTable schemaName="clinlims" tableName="result_lifecycle_event">
+<column name="id" type="varchar(36)"><constraints primaryKey="true" nullable="false"/></column>
+<column name="analysis_id" type="numeric(10,0)"><constraints nullable="false" unique="true"/></column>
+<column name="replacement_analysis_id" type="numeric(10,0)"><constraints/></column>
+<column name="previous_status_id" type="varchar(40)"><constraints/></column>
+<column name="canceled_status_id" type="varchar(40)"><constraints nullable="false"/></column>
+<column name="kind" type="varchar(20)"><constraints nullable="false"/></column>
+<column name="reason" type="varchar(2000)"><constraints nullable="false"/></column>
+<column name="actor_id" type="varchar(40)"><constraints nullable="false"/></column>
+<column name="occurred_at" type="timestamp"><constraints nullable="false"/></column>
+<column name="last_updated" type="timestamp"><constraints/></column>
+</createTable>
+<addForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="result_lifecycle_event" baseColumnNames="analysis_id" referencedTableSchemaName="clinlims" referencedTableName="analysis" referencedColumnNames="id" constraintName="fk_result_lifecycle_source"/>
+<addForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="result_lifecycle_event" baseColumnNames="replacement_analysis_id" referencedTableSchemaName="clinlims" referencedTableName="analysis" referencedColumnNames="id" constraintName="fk_result_lifecycle_replacement"/>
+<sql splitStatements="false"><![CDATA[
+CREATE FUNCTION clinlims.result_disposition_transition(old_row jsonb,new_row jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,clinlims AS $$
+ SELECT EXISTS(SELECT 1 FROM clinlims.result_lifecycle_event e
+ WHERE e.analysis_id=(old_row->>'id')::numeric
+ AND (old_row->>'status_id')::numeric IS NOT DISTINCT FROM e.previous_status_id::numeric
+ AND (new_row->>'status_id')::numeric=e.canceled_status_id::numeric AND new_row->>'cancellation_reason'=e.reason
+ AND (old_row-ARRAY['status_id','cancellation_reason','lastupdated','sys_user_id','fhir_uuid'])
+     IS NOT DISTINCT FROM (new_row-ARRAY['status_id','cancellation_reason','lastupdated','sys_user_id','fhir_uuid']));
+$$;
+CREATE FUNCTION clinlims.guard_result_disposition() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('Analysis',OLD.id::text) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF NOT EXISTS(SELECT 1 FROM clinlims.result_lifecycle_event e WHERE e.analysis_id=OLD.id) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP='UPDATE' AND (clinlims.result_disposition_transition(to_jsonb(OLD),to_jsonb(NEW))
+  OR (to_jsonb(OLD)-ARRAY['lastupdated','sys_user_id','fhir_uuid','printed_date','corrected']) IS NOT DISTINCT FROM
+     (to_jsonb(NEW)-ARRAY['lastupdated','sys_user_id','fhir_uuid','printed_date','corrected'])) THEN RETURN NEW; END IF;
+ RAISE EXCEPTION 'result.lifecycle.closed';
+END $$;
+CREATE TRIGGER analysis_result_disposition BEFORE UPDATE OR DELETE ON clinlims.analysis FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition();
+CREATE FUNCTION clinlims.guard_result_disposition_child() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+DECLARE old_analysis numeric; new_analysis numeric; old_row jsonb; new_row jsonb;
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP<>'INSERT' THEN old_row=to_jsonb(OLD); END IF;
+ IF TG_OP<>'DELETE' THEN new_row=to_jsonb(NEW); END IF;
+ IF TG_TABLE_NAME='result_file' THEN
+  SELECT a.id INTO old_analysis FROM clinlims.analysis a WHERE a.result_file_id=(old_row->>'id')::numeric;
+  SELECT a.id INTO new_analysis FROM clinlims.analysis a WHERE a.result_file_id=(new_row->>'id')::numeric;
+ ELSIF TG_TABLE_NAME='result_signature' THEN
+  SELECT r.analysis_id INTO old_analysis FROM clinlims.result r WHERE r.id=(old_row->>'result_id')::numeric;
+  SELECT r.analysis_id INTO new_analysis FROM clinlims.result r WHERE r.id=(new_row->>'result_id')::numeric;
+ ELSE old_analysis=(old_row->>'analysis_id')::numeric;new_analysis=(new_row->>'analysis_id')::numeric; END IF;
+ IF EXISTS(SELECT 1 FROM clinlims.result_lifecycle_event e WHERE e.analysis_id IN(old_analysis,new_analysis)
+   AND NOT clinlims.patient_suppression_allows('Analysis',e.analysis_id::text)) THEN RAISE EXCEPTION 'result.lifecycle.closed'; END IF;
+ RETURN COALESCE(NEW,OLD);
+END $$;
+CREATE FUNCTION clinlims.guard_result_lifecycle_event() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF TG_OP='DELETE' AND (clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('Analysis',OLD.analysis_id::text)) THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'Result disposition history is immutable';
+END $$;
+CREATE TRIGGER result_lifecycle_event_immutable BEFORE UPDATE OR DELETE ON clinlims.result_lifecycle_event FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_lifecycle_event();
+]]></sql>
+<sql>CREATE TRIGGER result_result_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.result FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql>CREATE TRIGGER analysis_additional_field_value_result_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis_additional_field_value FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql>CREATE TRIGGER analysis_additional_field_file_result_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis_additional_field_file FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql>CREATE TRIGGER analysis_validation_approval_result_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.analysis_validation_approval FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql>CREATE TRIGGER result_signature_result_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.result_signature FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql>CREATE TRIGGER result_file_result_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.result_file FOR EACH ROW EXECUTE FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql splitStatements="false"><![CDATA[
+   CREATE OR REPLACE FUNCTION clinlims.guard_delivered_analysis() RETURNS trigger
+   LANGUAGE plpgsql SET search_path = pg_catalog, clinlims AS $$
+   DECLARE editable text[] := ARRAY['delivered_date', 'delivered_by', 'delivery_correction_reason',
+     'lastupdated', 'sys_user_id', 'fhir_uuid', 'printed_date', 'corrected'];
+   BEGIN
+    IF OLD.delivered_date IS NULL OR clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('Analysis',OLD.id::text) THEN
+     RETURN COALESCE(NEW, OLD);
+    END IF;
+    IF TG_OP = 'UPDATE' AND clinlims.result_disposition_transition(to_jsonb(OLD),to_jsonb(NEW)) THEN RETURN NEW; END IF;
+    IF TG_OP = 'UPDATE' AND (to_jsonb(OLD) - editable) IS NOT DISTINCT FROM (to_jsonb(NEW) - editable) THEN
+     RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'analysis.delivered.locked' USING ERRCODE = 'P0001',
+     DETAIL = 'Analysis ' || OLD.id || ' was delivered; create an amendment instead';
+   END $$;
+]]></sql>
+<rollback>
+<sql splitStatements="false"><![CDATA[DO $$ BEGIN IF EXISTS(SELECT 1 FROM clinlims.result_lifecycle_event) OR EXISTS(SELECT 1 FROM clinlims.analysis WHERE length(amendment_reason)>255) THEN RAISE EXCEPTION 'Result disposition history exists; retain it before rollback'; END IF; END $$;]]></sql>
+<sql splitStatements="false"><![CDATA[
+   CREATE OR REPLACE FUNCTION clinlims.guard_delivered_analysis() RETURNS trigger
+   LANGUAGE plpgsql SET search_path = pg_catalog, clinlims AS $$
+   DECLARE editable text[] := ARRAY['delivered_date', 'delivered_by', 'delivery_correction_reason',
+     'lastupdated', 'sys_user_id', 'fhir_uuid', 'printed_date', 'corrected'];
+   BEGIN
+    IF OLD.delivered_date IS NULL OR clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('Analysis',OLD.id::text) THEN
+     RETURN COALESCE(NEW, OLD);
+    END IF;
+    IF TG_OP = 'UPDATE' AND (to_jsonb(OLD) - editable) IS NOT DISTINCT FROM (to_jsonb(NEW) - editable) THEN
+     RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'analysis.delivered.locked' USING ERRCODE = 'P0001',
+     DETAIL = 'Analysis ' || OLD.id || ' was delivered; create an amendment instead';
+   END $$;
+]]></sql>
+<sql>DROP TRIGGER result_result_disposition ON clinlims.result</sql>
+<sql>DROP TRIGGER analysis_additional_field_value_result_disposition ON clinlims.analysis_additional_field_value</sql>
+<sql>DROP TRIGGER analysis_additional_field_file_result_disposition ON clinlims.analysis_additional_field_file</sql>
+<sql>DROP TRIGGER analysis_validation_approval_result_disposition ON clinlims.analysis_validation_approval</sql>
+<sql>DROP TRIGGER result_signature_result_disposition ON clinlims.result_signature</sql>
+<sql>DROP TRIGGER result_file_result_disposition ON clinlims.result_file</sql>
+<sql>DROP TRIGGER analysis_result_disposition ON clinlims.analysis</sql>
+<sql>DROP FUNCTION clinlims.guard_result_disposition()</sql>
+<sql>DROP FUNCTION clinlims.guard_result_disposition_child()</sql>
+<sql>DROP FUNCTION clinlims.result_disposition_transition(jsonb,jsonb)</sql>
+<dropTable schemaName="clinlims" tableName="result_lifecycle_event"/>
+<modifyDataType schemaName="clinlims" tableName="analysis" columnName="amendment_reason" newDataType="varchar(255)"/>
+<sql>DROP FUNCTION clinlims.guard_result_lifecycle_event()</sql>
+</rollback></changeSet></databaseChangeLog>

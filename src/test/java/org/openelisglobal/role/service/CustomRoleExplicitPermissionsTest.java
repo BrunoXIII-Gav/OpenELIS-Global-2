@@ -55,4 +55,16 @@ public class CustomRoleExplicitPermissionsTest {
         assertEquals(List.of("read"), service.getModulePermissionsForCustomRole("104").get(0).getActionKeys());
         verify(service, never()).getPermissionRoleIdsForCustomRole("104");
     }
+
+    @Test
+    public void retiredApprovalGrantsAreOmittedWithoutGrantingDirectDeletion() {
+        RoleModulePermission legacy = new RoleModulePermission();
+        legacy.setModuleKey("patients");
+        legacy.setActionKey("suppress");
+        RoleModulePermission approve = new RoleModulePermission();
+        approve.setModuleKey("patients");
+        approve.setActionKey("approve-suppression");
+        when(roleModulePermissionService.getByRoleId(104)).thenReturn(List.of(legacy, approve));
+        assertTrue(service.getModulePermissionsForCustomRole("104").isEmpty());
+    }
 }

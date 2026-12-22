@@ -20,6 +20,15 @@ import org.openelisglobal.validation.annotations.ValidName;
 import org.openelisglobal.validation.constraintvalidator.NameValidator.NameType;
 
 public class SampleEditForm extends BaseForm {
+    private String cancellationReason;
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public void setCancellationReason(String value) {
+        cancellationReason = value;
+    }
 
     public interface SampleEdit {
     }

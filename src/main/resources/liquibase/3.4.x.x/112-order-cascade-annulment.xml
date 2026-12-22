@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+ <changeSet id="112-order-cascade-annulment" author="openelis">
+  <createTable schemaName="clinlims" tableName="order_lifecycle_event">
+   <column name="id" type="varchar(36)"><constraints nullable="false" primaryKey="true"/></column>
+   <column name="operation_id" type="varchar(36)"><constraints nullable="false"/></column>
+   <column name="sample_id" type="numeric(10,0)"><constraints nullable="false" unique="true"/></column>
+   <column name="reason" type="varchar(2000)"><constraints nullable="false"/></column>
+   <column name="actor_id" type="varchar(40)"><constraints nullable="false"/></column>
+   <column name="actor_name" type="varchar(256)"/>
+   <column name="occurred_at" type="timestamp"><constraints nullable="false"/></column>
+   <column name="last_updated" type="timestamp"/>
+  </createTable>
+  <addForeignKeyConstraint baseTableSchemaName="clinlims" baseTableName="order_lifecycle_event" baseColumnNames="sample_id" referencedTableSchemaName="clinlims" referencedTableName="sample" referencedColumnNames="id" constraintName="fk_order_lifecycle_sample"/>
+  <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION clinlims.guard_order_lifecycle_event() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF TG_OP='DELETE' AND (clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('OrderLifecycleEvent',OLD.id::text)) THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'Order annulment history is immutable';
+END $$;
+CREATE TRIGGER order_lifecycle_event_immutable BEFORE UPDATE OR DELETE ON clinlims.order_lifecycle_event FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_lifecycle_event();
+CREATE FUNCTION clinlims.guard_order_disposition() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ IF clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('Sample',OLD.id::text) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF NOT EXISTS(SELECT 1 FROM clinlims.order_lifecycle_event WHERE sample_id=OLD.id) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP='UPDATE' AND (to_jsonb(OLD)-ARRAY['lastupdated','fhir_uuid','sys_user_id']) IS NOT DISTINCT FROM
+     (to_jsonb(NEW)-ARRAY['lastupdated','fhir_uuid','sys_user_id']) THEN RETURN NEW; END IF;
+ RAISE EXCEPTION 'order.lifecycle.closed';
+END $$;
+CREATE TRIGGER sample_order_disposition BEFORE UPDATE OR DELETE ON clinlims.sample FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition();
+CREATE FUNCTION clinlims.guard_order_disposition_child() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+DECLARE old_id numeric;new_id numeric;
+BEGIN
+ IF clinlims.delivered_lock_bypassed() THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP<>'INSERT' THEN old_id=(to_jsonb(OLD)->>TG_ARGV[0])::numeric; END IF;
+ IF TG_OP<>'DELETE' THEN new_id=(to_jsonb(NEW)->>TG_ARGV[0])::numeric; END IF;
+ IF TG_OP<>'INSERT' AND clinlims.patient_suppression_allows('Sample',old_id::text) THEN RETURN COALESCE(NEW,OLD); END IF;
+ IF TG_OP='UPDATE' AND (to_jsonb(OLD)-ARRAY['lastupdated','last_updated','fhir_uuid','sys_user_id']) IS NOT DISTINCT FROM
+     (to_jsonb(NEW)-ARRAY['lastupdated','last_updated','fhir_uuid','sys_user_id']) THEN RETURN NEW; END IF;
+ -- Serialize new specimens and ownership changes against the order lock. Once
+ -- an annulment commits, an old form cannot add specimens to its former order.
+ PERFORM 1 FROM clinlims.sample WHERE id IN(old_id,new_id) ORDER BY id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM clinlims.order_lifecycle_event WHERE sample_id IN(old_id,new_id)) THEN RAISE EXCEPTION 'order.lifecycle.closed'; END IF;
+ RETURN COALESCE(NEW,OLD);
+END $$;
+]]></sql>
+  <sql>CREATE TRIGGER sample_item_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_item FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('samp_id')</sql>
+  <sql>CREATE TRIGGER sample_human_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_human FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('samp_id')</sql>
+  <sql>CREATE TRIGGER sample_requester_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_requester FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER sample_order_value_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_order_additional_field_value FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER sample_order_file_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_order_additional_field_file FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER sample_additional_fields_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.sample_additional_fields FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER program_sample_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.program_sample FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER pathology_sample_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.pathology_sample FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER cytology_sample_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.cytology_sample FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <sql>CREATE TRIGGER immunohistochemistry_sample_order_disposition BEFORE INSERT OR UPDATE OR DELETE ON clinlims.immunohistochemistry_sample FOR EACH ROW EXECUTE FUNCTION clinlims.guard_order_disposition_child('sample_id')</sql>
+  <rollback>
+   <sql splitStatements="false"><![CDATA[DO $$ BEGIN IF EXISTS(SELECT 1 FROM clinlims.order_lifecycle_event) THEN RAISE EXCEPTION 'Order annulment history exists; retain it before rollback'; END IF; END $$;]]></sql>
+   <sql>DROP TRIGGER sample_additional_fields_order_disposition ON clinlims.sample_additional_fields</sql>
+   <sql>DROP TRIGGER sample_order_file_disposition ON clinlims.sample_order_additional_field_file</sql>
+   <sql>DROP TRIGGER sample_order_value_disposition ON clinlims.sample_order_additional_field_value</sql>
+   <sql>DROP TRIGGER sample_requester_order_disposition ON clinlims.sample_requester</sql>
+   <sql>DROP TRIGGER sample_human_order_disposition ON clinlims.sample_human</sql>
+   <sql>DROP TRIGGER sample_item_order_disposition ON clinlims.sample_item</sql>
+   <sql>DROP TRIGGER program_sample_order_disposition ON clinlims.program_sample</sql>
+   <sql>DROP TRIGGER pathology_sample_order_disposition ON clinlims.pathology_sample</sql>
+   <sql>DROP TRIGGER cytology_sample_order_disposition ON clinlims.cytology_sample</sql>
+   <sql>DROP TRIGGER immunohistochemistry_sample_order_disposition ON clinlims.immunohistochemistry_sample</sql>
+   <sql>DROP FUNCTION clinlims.guard_order_disposition_child()</sql>
+   <sql>DROP TRIGGER sample_order_disposition ON clinlims.sample</sql>
+   <sql>DROP FUNCTION clinlims.guard_order_disposition()</sql>
+   <dropTable schemaName="clinlims" tableName="order_lifecycle_event"/>
+   <sql>DROP FUNCTION clinlims.guard_order_lifecycle_event()</sql>
+  </rollback>
+ </changeSet>
+</databaseChangeLog>

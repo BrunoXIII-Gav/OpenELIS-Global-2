@@ -17,6 +17,17 @@ const {
   putToOpenElisServerFullResponse,
 } = require("../../utils/Utils");
 
+const mockHistoryGet = (load) =>
+  getFromOpenElisServer.mockImplementation((endpoint, callback, signal) => {
+    if (
+      endpoint.endsWith("/results/lifecycle") ||
+      endpoint.endsWith("/samples/lifecycle") ||
+      endpoint.endsWith("/orders/lifecycle")
+    )
+      callback([]);
+    else load(endpoint, callback, signal);
+  });
+
 const messages = {
   ...englishMessages,
   "label.page.patientHistory": "Patient History",
@@ -116,7 +127,7 @@ describe("PatientHistorySummaryPanel", () => {
   });
 
   it("renders fetched patient history summary", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) => {
+    mockHistoryGet((endpoint, callback) => {
       callback({
         patientId: "77",
         metrics: {
@@ -226,7 +237,7 @@ describe("PatientHistorySummaryPanel", () => {
   });
 
   it("links saved result documents to the analysis and field endpoint", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) => {
+    mockHistoryGet((endpoint, callback) => {
       callback({
         patientId: "77",
         metrics: {
@@ -311,7 +322,7 @@ describe("PatientHistorySummaryPanel", () => {
   });
 
   const loadValidationSummary = async (overrides = {}) => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
+    mockHistoryGet((endpoint, callback) =>
       callback(validationSummary(overrides)),
     );
     renderComponent();
@@ -331,8 +342,10 @@ describe("PatientHistorySummaryPanel", () => {
       "href",
       "/api/OpenELIS-Global/rest/patient-history/77/validations/79/report",
     );
-    fireEvent.change(screen.getByLabelText("Lab or order number"), {
-      target: { value: "Extraction" },
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Lab or order number"), {
+        target: { value: "Extraction" },
+      });
     });
     expect(screen.queryByText("DMPK")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Open PDF" })).toHaveLength(1);
@@ -341,7 +354,7 @@ describe("PatientHistorySummaryPanel", () => {
   it.each(["patient-validations", "patient-history"])(
     "hides validation when the %s group is restricted",
     async (group) => {
-      getFromOpenElisServer.mockImplementation((endpoint, callback) =>
+      mockHistoryGet((endpoint, callback) =>
         callback(validationSummary({ restrictedFieldGroupKeys: [group] })),
       );
       renderComponent();
@@ -394,9 +407,7 @@ describe("PatientHistorySummaryPanel", () => {
     });
 
   it("shows the delivery date and offers delivery only where permitted", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
-      callback(deliverySummary()),
-    );
+    mockHistoryGet((endpoint, callback) => callback(deliverySummary()));
     renderComponent();
     await click(await screen.findByRole("tab", { name: "Validation" }));
     expect(
@@ -412,9 +423,7 @@ describe("PatientHistorySummaryPanel", () => {
   });
 
   it("requires a reason before correcting a recorded delivery", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
-      callback(deliverySummary()),
-    );
+    mockHistoryGet((endpoint, callback) => callback(deliverySummary()));
     renderComponent();
     await click(await screen.findByRole("tab", { name: "Validation" }));
     await click(screen.getByRole("button", { name: "Correct delivery" }));
@@ -441,7 +450,13 @@ describe("PatientHistorySummaryPanel", () => {
       JSON.stringify({ deliveredDate: "2026-10-17", reason: "Typo" }),
       expect.any(Function),
     );
-    await waitFor(() => expect(getFromOpenElisServer).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        getFromOpenElisServer.mock.calls.filter(([endpoint]) =>
+          endpoint.endsWith("/summary"),
+        ),
+      ).toHaveLength(2),
+    );
   });
 
   it("hides the delivery date when it is restricted", async () => {
@@ -454,7 +469,7 @@ describe("PatientHistorySummaryPanel", () => {
   });
 
   it("asks for a reason when the delivery was recorded by someone else meanwhile", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
+    mockHistoryGet((endpoint, callback) =>
       callback(
         validationSummary({
           validations: [
@@ -510,9 +525,7 @@ describe("PatientHistorySummaryPanel", () => {
     });
 
   it("marks amendments and amended results and requires a reason to amend", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
-      callback(amendmentSummary()),
-    );
+    mockHistoryGet((endpoint, callback) => callback(amendmentSummary()));
     postToOpenElisServerFullResponse.mockImplementation(
       (endpoint, body, callback) => callback({ ok: true }),
     );
@@ -541,13 +554,17 @@ describe("PatientHistorySummaryPanel", () => {
       JSON.stringify({ reason: "Transcription error" }),
       expect.any(Function),
     );
-    await waitFor(() => expect(getFromOpenElisServer).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        getFromOpenElisServer.mock.calls.filter(([endpoint]) =>
+          endpoint.endsWith("/summary"),
+        ),
+      ).toHaveLength(2),
+    );
   });
 
   it("lets authorized users reopen a delivery with a reason", async () => {
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
-      callback(amendmentSummary()),
-    );
+    mockHistoryGet((endpoint, callback) => callback(amendmentSummary()));
     postToOpenElisServerFullResponse.mockImplementation(
       (endpoint, body, callback) => callback({ ok: true }),
     );
@@ -569,9 +586,7 @@ describe("PatientHistorySummaryPanel", () => {
     const summary = amendmentSummary();
     summary.validations[1].canRegisterDelivery = true;
     summary.validations[1].canReopenDelivery = false;
-    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
-      callback(summary),
-    );
+    mockHistoryGet((endpoint, callback) => callback(summary));
     renderComponent();
     await click(await screen.findByRole("tab", { name: "Validation" }));
     expect(
@@ -583,5 +598,422 @@ describe("PatientHistorySummaryPanel", () => {
     expect(
       screen.queryByRole("button", { name: /Reopen delivery/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("result actions in the existing history tables", () => {
+  let summary, lifecycleRows;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    summary = {
+      patientId: "77",
+      metrics: {},
+      orders: [],
+      samples: [],
+      results: [
+        {
+          id: "78",
+          accessionNumber: "LAB-1",
+          cugCode: "13.1",
+          testName: "Hemoglobin",
+          testStatus: "Finalized",
+          resultDate: "10/15/2026",
+          resultValues: [
+            { key: "value", label: "Value", value: "13.2", fieldType: "TEXT" },
+          ],
+          additionalFieldDefinitions: [],
+          additionalFieldValues: {},
+        },
+      ],
+      validations: [
+        {
+          analysisId: "78",
+          accessionNumber: "LAB-1",
+          cugCode: "13.1",
+          testName: "Hemoglobin",
+          validationDate: "2026-10-15",
+          validators: [],
+          deliveredDate: "2026-10-16",
+          canAmend: true,
+          canRegisterDelivery: true,
+          canReopenDelivery: true,
+        },
+      ],
+    };
+    lifecycleRows = [
+      {
+        analysisId: "78",
+        testName: "Hemoglobin",
+        disposition: "CURRENT",
+        canVoid: true,
+        canCorrect: true,
+      },
+    ];
+    getFromOpenElisServer.mockImplementation((endpoint, callback) =>
+      callback(
+        endpoint.endsWith("/results/lifecycle") ? lifecycleRows : summary,
+      ),
+    );
+  });
+  it("places annulment in Results and Validation and keeps amendment as the single correction action", async () => {
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Results" }));
+    expect(screen.getByRole("button", { name: /Annul result/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Correct result" })).toBeNull();
+    expect(screen.queryByText("Result annulment and correction")).toBeNull();
+    await click(screen.getByRole("tab", { name: "Validation" }));
+    expect(
+      screen.getAllByRole("button", { name: "Create amendment" }),
+    ).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Annul result/ })).toBeTruthy();
+  });
+  it("keeps annulment independent of delivery-date field restrictions", async () => {
+    summary.restrictedFieldTagKeys = ["patient-validation-delivery-date"];
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Validation" }));
+    expect(screen.getByRole("button", { name: /Annul result/ })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Correct delivery" }),
+    ).toBeNull();
+  });
+  it("hides annulment without permission or when lifecycle metadata cannot be loaded", async () => {
+    lifecycleRows = undefined;
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Results" }));
+    expect(screen.queryByRole("button", { name: /Annul result/ })).toBeNull();
+    expect(postToOpenElisServerFullResponse).not.toHaveBeenCalled();
+  });
+  it("hides annulled results and their reasons from operational history", async () => {
+    lifecycleRows = [
+      {
+        ...lifecycleRows[0],
+        canVoid: false,
+        disposition: "VOID",
+        reason: "Wrong specimen",
+        actorName: "Historical operator",
+        occurredAt: "2026-10-15T10:00:00Z",
+      },
+    ];
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Results" }));
+    expect(screen.queryByRole("button", { name: /Annul result/ })).toBeNull();
+    expect(screen.queryByText("Annulled")).toBeNull();
+    expect(screen.queryByText("Wrong specimen")).toBeNull();
+    expect(screen.queryByText("Historical operator")).toBeNull();
+    expect(
+      screen.queryByRole("columnheader", { name: "Reason and history" }),
+    ).toBeNull();
+  });
+  it("keeps authorized annulment visible while clinical values and PDF remain restricted", async () => {
+    summary.restrictedFieldTagKeys = ["patient-history-result-values"];
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Results" }));
+    expect(screen.getByRole("button", { name: /Annul result/ })).toBeTruthy();
+    expect(screen.queryByText("13.2")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View" })).toBeNull();
+    await click(screen.getByRole("tab", { name: "Validation" }));
+    expect(screen.getByRole("button", { name: /Annul result/ })).toBeTruthy();
+    expect(screen.queryByText("Open PDF")).toBeNull();
+    expect(
+      getFromOpenElisServer.mock.calls.some(([endpoint]) =>
+        endpoint.endsWith("/results/lifecycle"),
+      ),
+    ).toBe(true);
+  });
+  it("refreshes the result history after annulment and keeps the tab and filters", async () => {
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Results" }));
+    fireEvent.change(screen.getByLabelText("Lab or order number"), {
+      target: { value: "LAB-1" },
+    });
+    await click(screen.getByRole("button", { name: /Annul result/ }));
+    fireEvent.change(screen.getByLabelText("Reason (required)"), {
+      target: { value: "Wrong specimen" },
+    });
+    fireEvent.click(
+      screen.getByLabelText("I confirm this action and the reason entered."),
+    );
+    postToOpenElisServerFullResponse.mockImplementation(
+      (endpoint, body, callback) => {
+        lifecycleRows = [
+          {
+            ...lifecycleRows[0],
+            canVoid: false,
+            disposition: "VOID",
+            reason: "Wrong specimen",
+            actorName: "Historical operator",
+          },
+        ];
+        summary.validations = [];
+        summary.results[0].testStatus = "Canceled";
+        return callback({ ok: true });
+      },
+    );
+    const submit = screen
+      .getAllByRole("button", { name: /Annul result/ })
+      .find((button) => button.classList.contains("cds--btn--danger"));
+    await click(submit);
+    expect(screen.getByText("Result annulled.")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Results" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByLabelText("Lab or order number").value).toBe("LAB-1");
+    expect(screen.queryByText("Wrong specimen")).toBeNull();
+    expect(screen.queryByText("Annulled")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Annul result/ })).toBeNull();
+    expect(postToOpenElisServerFullResponse).toHaveBeenCalledWith(
+      "/rest/patient-history/77/results/lifecycle/78/void",
+      JSON.stringify({ reason: "Wrong specimen", confirmed: true }),
+      expect.any(Function),
+    );
+  });
+});
+
+describe("sample annulment in patient history", () => {
+  let summary, records, preview;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    summary = {
+      patientId: "77",
+      metrics: {},
+      orders: [],
+      samples: [
+        {
+          id: "11",
+          accessionNumber: "LAB-1",
+          cugCode: "1.1",
+          sampleType: "Blood",
+          status: "Entered",
+          totalTests: 1,
+        },
+      ],
+      results: [],
+      validations: [],
+    };
+    records = [
+      { sampleItemId: "11", cugCode: "1.1", annulled: false, canVoid: true },
+    ];
+    preview = {
+      sampleItemId: "11",
+      fingerprint: "sample-preview",
+      canVoid: true,
+      blockers: [],
+      samples: [{ id: "11", cugCode: "1.1", accessionNumber: "LAB-1" }],
+      tests: [],
+    };
+    getFromOpenElisServer.mockImplementation((path, callback) =>
+      callback(
+        path.endsWith("/samples/lifecycle")
+          ? records
+          : path.endsWith("/preview")
+            ? preview
+            : path.endsWith("/results/lifecycle")
+              ? []
+              : summary,
+      ),
+    );
+  });
+  it("shows CUG and order without exposing the technical specimen identifier", async () => {
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Samples" }));
+    expect(
+      screen.queryByRole("columnheader", { name: "Permanent specimen ID" }),
+    ).toBeNull();
+    expect(screen.queryByText("OE-SI-11")).toBeNull();
+    expect(screen.getByText("1.1")).toBeTruthy();
+    expect(screen.getByText("LAB-1")).toBeTruthy();
+  });
+
+  it("keeps sample annulment independent of restricted result values", async () => {
+    summary.restrictedFieldTagKeys = ["patient-history-result-values"];
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Samples" }));
+    await click(screen.getByRole("button", { name: /Annul sample/ }));
+    expect(screen.getByText("Affected samples (1)")).toBeTruthy();
+  });
+  it("does not require a visible Results or Validation tab to offer sample annulment", async () => {
+    summary.restrictedFieldTagKeys = [
+      "patient-history-results",
+      "patient-history-validations",
+      "patient-history-result-values",
+    ];
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Samples" }));
+    expect(screen.getByRole("button", { name: /Annul sample/ })).toBeTruthy();
+    expect(
+      getFromOpenElisServer.mock.calls.some(([endpoint]) =>
+        endpoint.endsWith("/results/lifecycle"),
+      ),
+    ).toBe(false);
+  });
+  it("offers sample annulment in Samples with the impact preview", async () => {
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Samples" }));
+    await click(screen.getByRole("button", { name: /Annul sample/ }));
+    expect(screen.getByText("Affected samples (1)")).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole("button", { name: /Annul sample/ })
+        .find((button) => button.classList.contains("cds--btn--danger"))
+        .disabled,
+    ).toBe(true);
+  });
+  it("refreshes status and history and preserves filters and the active tab", async () => {
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Samples" }));
+    fireEvent.change(screen.getByLabelText("Lab or order number"), {
+      target: { value: "LAB-1" },
+    });
+    await click(screen.getByRole("button", { name: /Annul sample/ }));
+    fireEvent.change(screen.getByLabelText("Reason (required)"), {
+      target: { value: "Wrong specimen" },
+    });
+    fireEvent.click(
+      screen.getByLabelText(
+        "I reviewed the affected samples and tests and confirm the annulment.",
+      ),
+    );
+    postToOpenElisServerFullResponse.mockImplementation(
+      (path, body, callback) => {
+        records = [
+          {
+            ...records[0],
+            annulled: true,
+            canVoid: false,
+            reason: "Wrong specimen",
+            actorName: "Synthetic operator",
+          },
+        ];
+        summary.samples[0].status = "Canceled";
+        return callback({ ok: true });
+      },
+    );
+    await click(
+      screen
+        .getAllByRole("button", { name: /Annul sample/ })
+        .find((button) => button.classList.contains("cds--btn--danger")),
+    );
+    expect(screen.getByText(messages["sample.lifecycle.voided"])).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Samples" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByLabelText("Lab or order number").value).toBe("LAB-1");
+    expect(screen.queryByText("Wrong specimen")).toBeNull();
+    expect(screen.queryByText("Synthetic operator")).toBeNull();
+    expect(screen.queryByText("1.1")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Annul sample/ })).toBeNull();
+  });
+  it("hides sample annulment without permissions or after annulment", async () => {
+    records = [
+      {
+        ...records[0],
+        annulled: true,
+        canVoid: false,
+        reason: "Previous cancellation",
+      },
+    ];
+    renderComponent();
+    await click(await screen.findByRole("tab", { name: "Samples" }));
+    expect(screen.queryByRole("button", { name: /Annul sample/ })).toBeNull();
+    expect(screen.queryByText("Previous cancellation")).toBeNull();
+    expect(screen.queryByText("1.1")).toBeNull();
+  });
+});
+
+describe("whole-order annulment in patient history", () => {
+  let summary, records, impact;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    summary = {
+      patientId: "77",
+      metrics: {},
+      orders: [
+        { id: "3", accessionNumber: "SYNTHETIC-ORDER", orderFields: [] },
+      ],
+      samples: [],
+      results: [],
+      validations: [],
+    };
+    records = [
+      { sampleId: "3", accessionNumber: "SYNTHETIC-ORDER", canVoid: true },
+    ];
+    impact = {
+      fingerprint: "order-v1",
+      canVoid: true,
+      blockers: [],
+      samples: [
+        { id: "11", cugCode: "1.1", accessionNumber: "SYNTHETIC-ORDER" },
+      ],
+      tests: [],
+    };
+    getFromOpenElisServer.mockImplementation((url, callback) =>
+      callback(
+        url.endsWith("/orders/lifecycle")
+          ? records
+          : url.endsWith("/preview")
+            ? impact
+            : url.endsWith("/results/lifecycle") ||
+                url.endsWith("/samples/lifecycle")
+              ? []
+              : summary,
+      ),
+    );
+  });
+  it("keeps order annulment independent of restricted result values", async () => {
+    summary.restrictedFieldTagKeys = ["patient-history-result-values"];
+    renderComponent();
+    await click(await screen.findByRole("button", { name: /Annul order/ }));
+    expect(screen.getByText("1.1")).toBeTruthy();
+  });
+  it("places the new action in Orders and opens its full scope preview", async () => {
+    renderComponent();
+    await click(await screen.findByRole("button", { name: /Annul order/ }));
+    expect(screen.getByText("1.1")).toBeTruthy();
+    expect(getFromOpenElisServer).toHaveBeenCalledWith(
+      "/rest/patient-history/77/orders/lifecycle/3/preview",
+      expect.any(Function),
+      expect.anything(),
+    );
+  });
+  it("refreshes the order list and counters while preserving tab and filters", async () => {
+    renderComponent();
+    fireEvent.change(screen.getByLabelText("Lab or order number"), {
+      target: { value: "SYNTHETIC-ORDER" },
+    });
+    await click(await screen.findByRole("button", { name: /Annul order/ }));
+    fireEvent.change(screen.getByLabelText("Reason (required)"), {
+      target: { value: "Wrong order" },
+    });
+    fireEvent.click(
+      screen.getByLabelText(englishMessages["order.lifecycle.confirm"]),
+    );
+    postToOpenElisServerFullResponse.mockImplementation(
+      (url, body, callback) => {
+        summary = { ...summary, orders: [] };
+        records = [];
+        callback({ ok: true });
+      },
+    );
+    const submit = screen
+      .getAllByRole("button", { name: /Annul order/ })
+      .find((button) => button.classList.contains("cds--btn--danger"));
+    await click(submit);
+    expect(screen.getByText("Order annulled.")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Orders" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByLabelText("Lab or order number").value).toBe(
+      "SYNTHETIC-ORDER",
+    );
+    expect(screen.queryByRole("button", { name: /Annul order/ })).toBeNull();
+  });
+  it("does not offer order annulment without permission", async () => {
+    records = [{ ...records[0], canVoid: false }];
+    renderComponent();
+    await screen.findByText("SYNTHETIC-ORDER");
+    expect(screen.queryByRole("button", { name: /Annul order/ })).toBeNull();
   });
 });

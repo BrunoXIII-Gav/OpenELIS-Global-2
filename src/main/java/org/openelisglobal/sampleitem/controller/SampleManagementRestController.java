@@ -382,12 +382,14 @@ public class SampleManagementRestController extends BaseRestController {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
-    /**
-     * Exception handler for general errors.
-     *
-     * @param e the exception
-     * @return error response with 500 INTERNAL SERVER ERROR
-     */
+    /** A reused clinical code requires an explicit specimen identifier. */
+    @ExceptionHandler(org.openelisglobal.sample.exception.AmbiguousCugException.class)
+    public ResponseEntity<ErrorResponse> handleAmbiguousCug(
+            org.openelisglobal.sample.exception.AmbiguousCugException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).header("X-OpenELIS-Error-Code", e.CODE).body(
+                new ErrorResponse(e.CODE, org.openelisglobal.internationalization.MessageUtil.getMessage(e.CODE)));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneralException(Exception e) {
         LogEvent.logError(this.getClass().getName(), "handleGeneralException", "Unexpected error: " + e.getMessage());

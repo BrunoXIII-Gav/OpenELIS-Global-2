@@ -40,12 +40,14 @@ public class SampleCugServiceTest {
         ReflectionTestUtils.setField(service, "prefixes", prefixes);
         ReflectionTestUtils.setField(service, "sampleCugReservationDAO", reservations);
         ReflectionTestUtils.setField(service, "sampleItemDAO", items);
+        when(items.findActiveCugCodesByPatientId(anyString()))
+                .thenAnswer(call -> items.findCugCodesByPatientId(call.getArgument(0)));
         when(prefixes.allocate("42")).thenReturn(5000L, 7000L, 4000L);
         when(reservations.insertIfValueAvailable(any())).thenAnswer(call -> Optional.of(call.getArgument(0)));
     }
 
     @Test
-    public void removedSampleReleasesItsCodeAndRetainsAnAuditRecord() {
+    public void removedSampleReleasesItsReservationAndRetainsItsHistoricalCode() {
         var sample = new org.openelisglobal.sample.valueholder.Sample();
         sample.setId("20");
         var item = new SampleItem();
@@ -54,17 +56,10 @@ public class SampleCugServiceTest {
         item.setCugCode("5000.3");
         item.setVoided(true);
         service.releaseRemovedSampleCug(item, "10", "42");
-        assertNull(item.getCugCode());
+        assertEquals("5000.3", item.getCugCode());
         verify(reservations).lockPatientForCug("10");
         verify(reservations).releaseConsumedValue("5000.3", "20", "10");
-        var captured = org.mockito.ArgumentCaptor.forClass(org.openelisglobal.audittrail.valueholder.AuditEvent.class);
-        verify(audit).insert(captured.capture());
-        assertEquals("5000.3", captured.getValue().getOldValue());
-        assertNull(captured.getValue().getNewValue());
-        assertEquals("30", captured.getValue().getSampleItemId());
-        assertEquals("/rest/SampleEdit", captured.getValue().getSource());
-        service.releaseRemovedSampleCug(item, "10", "42");
-        verify(audit, times(1)).insert(any());
+        verify(audit, never()).insert(any());
     }
 
     @Test
@@ -213,15 +208,30 @@ public class SampleCugServiceTest {
     }
 
     @Test
-    public void suffixExhaustionCannotWrapAroundToANegativeCode() {
+    public void largeHistoricalSuffixDoesNotPreventReusingTheFirstHole() {
         when(items.findCugCodesByPatientId("10")).thenReturn(List.of("140.9223372036854775807"));
-        try {
-            service.reserveCugCode(request("10", List.of()), "42");
-            fail();
-        } catch (IllegalArgumentException expected) {
-            assertEquals("sample.cug.suffix.exhausted", expected.getMessage());
-        }
-        verify(reservations, never()).insertIfValueAvailable(any());
+        assertEquals("140.1", service.reserveCugCode(request("10", List.of()), "42").getCugCode());
+    }
+
+    @Test
+    public void annulledHistoryKeepsPatientPrefixButDoesNotOccupyItsSuffix() {
+        when(items.findCugCodesByPatientId("10")).thenReturn(List.of("6000.1", "6000.2"));
+        when(items.findActiveCugCodesByPatientId("10")).thenReturn(List.of("6000.2"));
+        assertEquals("6000.1", service.previewCugCode(request("10", List.of())).getCugCode());
+        assertEquals("6000.1", service.reserveCugCode(request("10", List.of()), "42").getCugCode());
+        verify(prefixes, never()).allocate(anyString());
+    }
+
+    @Test
+    public void previewOffsetsSkipOccupiedHolesAndLiveReservations() {
+        when(patientPrefixes.findPatientPrefix("10")).thenReturn(6000L);
+        when(items.findActiveCugCodesByPatientId("10")).thenReturn(List.of("6000.2", "6000.4"));
+        when(reservations.findActiveValuesForPatient(eq(10), any())).thenReturn(List.of("6000.3"));
+        var r = request("10", List.of());
+        assertEquals("6000.1", service.previewCugCode(r).getCugCode());
+        r.setSampleOffset(1);
+        assertEquals("6000.5", service.previewCugCode(r).getCugCode());
+        assertEquals("6000.5", service.reserveCugCode(request("10", List.of("6000.1")), "42").getCugCode());
     }
 
     @Test

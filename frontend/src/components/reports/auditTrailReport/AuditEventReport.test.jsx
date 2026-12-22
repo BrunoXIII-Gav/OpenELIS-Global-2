@@ -348,3 +348,30 @@ it("retries test loading independently of the user and history requests", () => 
   });
   expect(screen.getByText("MAN - Manual DMPK")).toBeTruthy();
 });
+
+it("shows annulment reasons and historical actor/time in the audit table", () => {
+  mockHistory((url, callback) =>
+    callback({
+      items: [
+        {
+          ...event(
+            "annul-1",
+            "Historical operator",
+            "sample.lifecycle.status",
+            "CURRENT",
+            "VOID",
+          ),
+          field: "sampleDisposition",
+          reason: "Wrong specimen collected",
+        },
+      ],
+      total: 1,
+    }),
+  );
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Search history" }));
+  expect(screen.getByRole("columnheader", { name: "Reason" })).toBeTruthy();
+  expect(screen.getByText("Wrong specimen collected")).toBeTruthy();
+  expect(screen.getByText("Historical operator")).toBeTruthy();
+  expect(screen.getByText("Annulled")).toBeTruthy();
+});

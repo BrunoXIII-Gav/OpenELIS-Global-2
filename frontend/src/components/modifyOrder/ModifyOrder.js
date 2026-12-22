@@ -1,3 +1,4 @@
+import useCancellationReason from "../recordLifecycle/useCancellationReason";
 import React, { useContext, useEffect, useState, useRef } from "react";
 import {
   Button,
@@ -34,6 +35,9 @@ let breadcrumbs = [
 ];
 
 const ModifyOrder = () => {
+  const { requestCancellationReason, cancellationReasonDialog } =
+    useCancellationReason();
+
   const componentMounted = useRef(false);
 
   const intl = useIntl();
@@ -240,17 +244,29 @@ const ModifyOrder = () => {
       );
     }
   };
-  const handleSubmitOrderForm = (e) => {
-    e.preventDefault();
+  const handleSubmitOrderForm = (e, cancellationReason = "") => {
+    e?.preventDefault();
     if (isSubmitting || !hasOrderPermission) {
       return;
     }
-    setIsSubmitting(true);
     const payload = buildModifyOrderPayload(
       orderFormValues,
       samples,
       removedExistingSampleItemIds,
     );
+    const cancelling =
+      (payload.removedSampleItemIds || []).length > 0 ||
+      (payload.existingTests || []).some(
+        (test) => test.canceled || test.removeSample,
+      );
+    if (cancelling && !cancellationReason) {
+      requestCancellationReason((reason) =>
+        handleSubmitOrderForm(null, reason),
+      );
+      return;
+    }
+    payload.cancellationReason = cancellationReason;
+    setIsSubmitting(true);
     payload.sampleOrderItems.modified = true;
     //remove display Lists rom the form
     payload.sampleOrderItems.priorityList = [];
@@ -315,6 +331,7 @@ const ModifyOrder = () => {
 
   return (
     <>
+      {cancellationReasonDialog}
       <PageBreadCrumb breadcrumbs={breadcrumbs} />
 
       <PatientHeader

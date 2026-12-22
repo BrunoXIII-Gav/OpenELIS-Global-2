@@ -101,6 +101,31 @@ public class PatientHistorySummaryServiceImpl implements PatientHistorySummarySe
     @Autowired
     private ObjectProvider<ResultsLoadUtility> resultsLoadUtilityProvider;
 
+    @Autowired
+    private org.openelisglobal.orderlifecycle.dao.OrderLifecycleDAO orderLifecycleDAO;
+
+    @Autowired
+    private org.openelisglobal.authorization.service.ModuleAuthorizationService moduleAuthorizationService;
+
+    @Override
+    public PatientHistorySummary getSummary(String patientId, String actorId) {
+        var summary = getSummary(patientId);
+        var tags = moduleAuthorizationService.getRestrictedFieldTagKeys(actorId, "patients");
+        summary.setRestrictedFieldTagKeys(tags);
+        summary.setRestrictedFieldGroupKeys(
+                moduleAuthorizationService.getRestrictedFieldGroupKeys(actorId, "patients"));
+        if (tags.contains("patient-history-result-values")) {
+            for (var result : summary.getResults()) {
+                result.setResultValue(null);
+                result.setResultDisplayConfigJson(null);
+                result.setResultValues(List.of());
+                result.setAdditionalFieldDefinitions(List.of());
+                result.setAdditionalFieldValues(Map.of());
+            }
+        }
+        return summary;
+    }
+
     @Override
     public PatientHistorySummary getSummary(String patientId) {
         PatientHistorySummary summary = new PatientHistorySummary();
@@ -121,11 +146,27 @@ public class PatientHistorySummaryServiceImpl implements PatientHistorySummarySe
         Metrics metrics = new Metrics();
         HistoryReadContext context = new HistoryReadContext();
 
+        var closedOrders = new java.util.HashSet<>(
+                orderLifecycleDAO.closedOrders(samples.stream().map(Sample::getId).toList()));
         for (Sample sample : samples) {
+            if (closedOrders.contains(sample.getId()))
+                continue;
+            List<SampleItem> allItems = loadSampleItems(sample);
+            List<SampleItem> sampleItems = allItems.stream()
+                    .filter(item -> org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(item,
+                            statusService))
+                    .toList();
+            // An order containing only annulled specimens has no operational contents.
+            if (!allItems.isEmpty() && sampleItems.isEmpty())
+                continue;
             List<FieldRecord> orderFields = buildOrderFields(sample, context);
             orderRecords.add(buildOrderRecord(sample, orderFields));
-            List<SampleItem> sampleItems = loadSampleItems(sample);
-            List<Analysis> orderAnalyses = loadOrderAnalyses(sample, sampleItems);
+            var visibleIds = sampleItems.stream().map(SampleItem::getId).collect(Collectors.toSet());
+            List<Analysis> orderAnalyses = loadOrderAnalyses(sample, sampleItems).stream()
+                    .filter(a -> a.getSampleItem() != null && visibleIds.contains(a.getSampleItem().getId()))
+                    .filter(a -> org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(a,
+                            statusService))
+                    .toList();
             Map<String, List<Analysis>> analysesByItem = orderAnalyses.stream()
                     .collect(Collectors.groupingBy(a -> a.getSampleItem().getId()));
             Map<String, TestResultItem> configuredResultsByAnalysisId = loadConfiguredResultsByAnalysisId(orderAnalyses,

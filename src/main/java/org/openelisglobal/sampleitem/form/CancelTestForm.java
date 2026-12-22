@@ -25,6 +25,15 @@ import jakarta.validation.constraints.NotBlank;
  * Related: Feature 001-sample-management
  */
 public class CancelTestForm {
+    private String reason;
+
+    public String getReason() {
+        return reason;
+    }
+
+    public void setReason(String value) {
+        reason = value;
+    }
 
     @NotBlank(message = "Analysis ID is required")
     private String analysisId;

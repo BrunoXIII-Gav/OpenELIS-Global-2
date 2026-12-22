@@ -308,11 +308,10 @@ public class PatientDashBoardProvider {
         if (analyses == null || analyses.isEmpty()) {
             return Collections.emptyList();
         }
-        if (alternateSampleIds == null || alternateSampleIds.isEmpty()) {
-            return analyses;
-        }
-
-        return analyses.stream().filter(analysis -> !alternateSampleIds.contains(resolveSampleId(analysis)))
+        return analyses.stream().filter(
+                a -> org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(a, iStatusService))
+                .filter(analysis -> alternateSampleIds == null
+                        || !alternateSampleIds.contains(resolveSampleId(analysis)))
                 .collect(Collectors.toList());
     }
 
