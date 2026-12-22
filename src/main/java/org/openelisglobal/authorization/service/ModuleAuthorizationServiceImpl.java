@@ -141,11 +141,13 @@ public class ModuleAuthorizationServiceImpl implements ModuleAuthorizationServic
         return switch (moduleKey) {
         case "sample-management" -> switch (actionKey) {
         case "aliquot" -> SystemPermission.ALIQUOT;
+        case "void" -> SystemPermission.GLOBAL_ADMIN;
         case "read", "receive", "update", "print", "export" -> SystemPermission.SAMPLE_MANAGEMENT;
         default -> null;
         };
         case "orders" -> switch (actionKey) {
         case "create" -> SystemPermission.ORDER_ADD;
+        case "void" -> SystemPermission.GLOBAL_ADMIN;
         case "update", "cancel" -> SystemPermission.ORDER_EDIT;
         case "read", "print" -> SystemPermission.ORDER;
         default -> null;
@@ -157,6 +159,7 @@ public class ModuleAuthorizationServiceImpl implements ModuleAuthorizationServic
         default -> null;
         };
         case "results" -> switch (actionKey) {
+        case "void" -> SystemPermission.GLOBAL_ADMIN;
         case "read", "enter", "update", "correct", "export" -> SystemPermission.RESULTS;
         default -> null;
         };

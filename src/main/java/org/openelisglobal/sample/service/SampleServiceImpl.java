@@ -126,6 +126,15 @@ public class SampleServiceImpl extends AuditableBaseObjectServiceImpl<Sample, St
         org.openelisglobal.common.log.LogEvent.logInfo(this.getClass().getSimpleName(), "getSampleByAccessionNumber",
                 "Searching sample by accession/CUG value: " + searchValue);
 
+        if (searchValue.matches("OE-SI-[1-9][0-9]*")) {
+            return sampleItemDAO.findSampleByCugCode(searchValue);
+        }
+        // A numeric CUG cannot be interpreted as another order's accession first.
+        if (searchValue.matches("[0-9]+[.][0-9]+")) {
+            Sample byCug = sampleItemDAO.findSampleByCugCode(searchValue);
+            if (byCug != null)
+                return byCug;
+        }
         Sample sample = getMatch("accessionNumber", searchValue).orElse(null);
         if (sample != null) {
             return sample;

@@ -123,7 +123,8 @@ public class CugPrefixIntegrationTest {
                 var reservations = new SampleCugReservationDAOImpl();
                 ReflectionTestUtils.setField(reservations, "entityManager", em);
                 var items = mock(SampleItemDAO.class);
-                when(items.findCugCodesByPatientId("10")).thenReturn(List.of("140.2"));
+                when(items.findCugCodesByPatientId("10")).thenReturn(List.of("140.1", "140.2"));
+                when(items.findActiveCugCodesByPatientId("10")).thenReturn(List.of("140.1", "140.2"));
                 var cugTarget = new SampleCugServiceImpl();
                 ReflectionTestUtils.setField(cugTarget, "prefixes", prefixes);
                 ReflectionTestUtils.setField(cugTarget, "sampleCugReservationDAO", reservations);
@@ -334,6 +335,7 @@ public class CugPrefixIntegrationTest {
                 .addAnnotatedClass(PatientCugPrefix.class).addAnnotatedClass(SampleCugPrefix.class)
                 .addAnnotatedClass(SampleCugPrefixRange.class).addAnnotatedClass(SampleCugReservation.class)
                 .addAnnotatedClass(org.openelisglobal.audittrail.valueholder.AuditEvent.class)
+                .addAnnotatedClass(org.openelisglobal.recordlifecycle.valueholder.RetiredPatientCode.class)
                 .addResource("hibernate/cug-patient-lock.hbm.xml");
         for (String mapping : mappings)
             config.addResource(mapping);

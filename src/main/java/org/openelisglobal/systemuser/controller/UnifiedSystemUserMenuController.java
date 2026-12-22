@@ -7,11 +7,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.validator.GenericValidator;
 import org.openelisglobal.common.action.IActionConstants;
 import org.openelisglobal.common.constants.Constants;
 import org.openelisglobal.common.controller.BaseMenuController;
-import org.openelisglobal.common.exception.LIMSRuntimeException;
 import org.openelisglobal.common.form.AdminOptionMenuForm;
 import org.openelisglobal.common.services.DisplayListService;
 import org.openelisglobal.common.services.DisplayListService.ListType;
@@ -27,10 +25,10 @@ import org.openelisglobal.systemuser.service.UnifiedSystemUserService;
 import org.openelisglobal.systemuser.service.UserService;
 import org.openelisglobal.systemuser.valueholder.SystemUser;
 import org.openelisglobal.systemuser.valueholder.UnifiedSystemUser;
+import org.openelisglobal.test.service.TestSectionService;
 import org.openelisglobal.userrole.service.UserRoleService;
 import org.openelisglobal.userrole.valueholder.LabUnitRoleMap;
 import org.openelisglobal.userrole.valueholder.UserLabUnitRoles;
-import org.openelisglobal.userrole.valueholder.UserRole;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
@@ -46,7 +44,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedSystemUser> {
 
-    private static final String[] ALLOWED_FIELDS = new String[] { "selectedIDs*" };
+    private static final String[] ALLOWED_FIELDS = new String[] { "selectedIDs*", "reason" };
 
     @Autowired
     SystemUserService systemUserService;
@@ -57,7 +55,11 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
     @Autowired
     UnifiedSystemUserService unifiedSystemUserService;
     @Autowired
+    private org.openelisglobal.recordlifecycle.service.RecordLifecycleService recordLifecycleService;
+    @Autowired
     private UserService userService;
+    @Autowired
+    private TestSectionService testSectionService;
 
     @InitBinder
     public void initBinder(WebDataBinder binder) {
@@ -72,7 +74,7 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
 
         form.setFormAction("UnifiedSystemUserMenu");
         List<IdValuePair> testSections = DisplayListService.getInstance().getList(ListType.TEST_SECTION_ACTIVE);
-        form.setTestSections(testSections);
+        form.setTestSections(testSectionService.filterUserCreatedTestSections(testSections));
         forward = performMenuAction(form, request);
         request.setAttribute(IActionConstants.FORM_NAME, "unifiedSystemUserMenu");
         request.setAttribute(IActionConstants.MENU_PAGE_INSTRUCTION, "user.select.instruction");
@@ -118,7 +120,7 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
             }
             if (request.getParameter("filter").contains("isAdmin")) {
                 request.setAttribute(IActionConstants.FILTER_CHECK_ADMIN, "true");
-                unifiedUsers = filterUnifiedUsersByAdmin(unifiedUsers);
+                unifiedUsers = unifiedSystemUserService.filterAdministrators(unifiedUsers);
             }
         }
         if (StringUtils.isNotEmpty(request.getParameter("roleFilter"))) {
@@ -144,19 +146,6 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
             request.setAttribute(IN_MENU_SELECT_LIST_HEADER_SEARCH, "true");
         }
 
-        return unifiedUsers;
-    }
-
-    private List<UnifiedSystemUser> filterUnifiedUsersByAdmin(List<UnifiedSystemUser> users) {
-        List<UnifiedSystemUser> unifiedUsers = new ArrayList<>();
-        List<LoginUser> loginUsers = loginService.getAll();
-        HashMap<String, LoginUser> loginMap = createLoginMap(loginUsers, true);
-
-        for (UnifiedSystemUser user : users) {
-            if (loginMap.containsKey(user.getLoginName())) {
-                unifiedUsers.add(user);
-            }
-        }
         return unifiedUsers;
     }
 
@@ -188,7 +177,7 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
 
         List<LoginUser> loginUsers = loginService.getAll();
 
-        HashMap<String, LoginUser> loginMap = createLoginMap(loginUsers, false);
+        HashMap<String, LoginUser> loginMap = createLoginMap(loginUsers);
 
         for (SystemUser user : systemUsers) {
             UnifiedSystemUser unifiedUser = createUnifiedSystemUser(loginMap, user);
@@ -219,17 +208,11 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
         return unifiedUser;
     }
 
-    private HashMap<String, LoginUser> createLoginMap(List<LoginUser> loginUsers, Boolean filter) {
+    private HashMap<String, LoginUser> createLoginMap(List<LoginUser> loginUsers) {
         HashMap<String, LoginUser> loginMap = new HashMap<>();
 
         for (LoginUser login : loginUsers) {
-            if (filter) {
-                if (login.getIsAdmin().equals("Y")) {
-                    loginMap.put(login.getLoginName(), login);
-                }
-            } else {
-                loginMap.put(login.getLoginName(), login);
-            }
+            loginMap.put(login.getLoginName(), login);
         }
         return loginMap;
     }
@@ -252,62 +235,11 @@ public class UnifiedSystemUserMenuController extends BaseMenuController<UnifiedS
             saveErrors(result);
             return findForward(FWD_FAIL_DELETE, form);
         }
-        List<String> selectedIDs = form.getSelectedIDs();
-        List<LoginUser> loginUsers = new ArrayList<>();
-        List<SystemUser> systemUsers = new ArrayList<>();
-        List<UserRole> userRoles = new ArrayList<>();
-
-        String sysUserId = getSysUserId(request);
-
-        for (int i = 0; i < selectedIDs.size(); i++) {
-            String systemUserId = UnifiedSystemUser.getSystemUserIDFromCombinedID(selectedIDs.get(i));
-            Integer loginUserId = UnifiedSystemUser.getLoginUserIDFromCombinedID(selectedIDs.get(i));
-
-            LoginUser user = loginService.get(loginUserId);
-            if (loginService.isUserAdmin(user)) {
-                continue;
-            }
-
-            if (!GenericValidator.isBlankOrNull(systemUserId)) {
-                SystemUser systemUser = new SystemUser();
-                systemUser.setId(systemUserId);
-                systemUser.setSysUserId(sysUserId);
-                systemUsers.add(systemUser);
-            }
-
-            if (null != loginUserId) {
-                LoginUser loginUser = new LoginUser();
-                loginUser.setId(loginUserId);
-                loginUser.setSysUserId(sysUserId);
-                loginUsers.add(loginUser);
-            }
+        if (form.getSelectedIDs() == null || form.getSelectedIDs().size() != 1) {
+            throw new IllegalArgumentException("record.lifecycle.selectOne");
         }
-
-        for (SystemUser systemUser : systemUsers) {
-            List<String> roleIds = userRoleService.getRoleIdsForUser(systemUser.getId());
-
-            for (String roleId : roleIds) {
-                UserRole userRole = new UserRole();
-                userRole.setSystemUserId(systemUser.getId());
-                userRole.setRoleId(roleId);
-                userRole.setSysUserId(sysUserId);
-                userRoles.add(userRole);
-            }
-        }
-
-        try {
-            unifiedSystemUserService.deleteData(userRoles, systemUsers, loginUsers, getSysUserId(request));
-        } catch (LIMSRuntimeException e) {
-
-            if (e.getCause() instanceof org.hibernate.StaleObjectStateException) {
-                result.reject("errors.OptimisticLockException", "errors.OptimisticLockException");
-            } else {
-                result.reject("errors.DeleteException", "errors.DeleteException");
-            }
-            saveErrors(result);
-            return findForward(FWD_FAIL_DELETE, form);
-        }
-
+        String id = UnifiedSystemUser.getSystemUserIDFromCombinedID(form.getSelectedIDs().get(0));
+        recordLifecycleService.deactivate(id, form.getReason(), getSysUserId(request));
         return findForward(FWD_SUCCESS_DELETE, form);
     }
 

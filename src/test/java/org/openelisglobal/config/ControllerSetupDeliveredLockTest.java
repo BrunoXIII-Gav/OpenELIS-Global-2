@@ -18,6 +18,16 @@ public class ControllerSetupDeliveredLockTest {
     }
 
     @Test
+    public void annulledOrderFromAnOldFormBecomesAConflict() {
+        var response = ControllerSetup
+                .deliveredLockResponse(
+                        new RuntimeException("write failed", new SQLException("ERROR: order.lifecycle.closed")))
+                .orElseThrow();
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(Map.of("error", "order.lifecycle.closed"), response.getBody());
+    }
+
+    @Test
     public void otherFailuresKeepTheGenericHandling() {
         assertTrue(ControllerSetup.deliveredLockResponse(new RuntimeException("boom")).isEmpty());
     }

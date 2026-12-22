@@ -157,6 +157,7 @@ public class SampleEditAlternateOrderFlowTest {
         ReflectionTestUtils.setField(service, "alternateOrderFlowService", flow);
 
         form = mock(SampleEditForm.class);
+        when(form.getCancellationReason()).thenReturn("Synthetic cancellation");
         var order = new SampleOrderItem();
         order.setAdditionalFieldValues(new HashMap<>());
         when(form.getSampleOrderItems()).thenReturn(order);

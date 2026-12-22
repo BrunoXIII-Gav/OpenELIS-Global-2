@@ -61,7 +61,8 @@ public class NotificationDAOImpl implements NotificationDAO {
 
     @Override
     public List<SystemUser> getSystemUsers() {
-        TypedQuery<SystemUser> query = entityManager.createQuery("SELECT u FROM SystemUser u", SystemUser.class);
+        TypedQuery<SystemUser> query = entityManager.createQuery("SELECT u FROM SystemUser u WHERE u.isActive = 'Y'",
+                SystemUser.class);
         return query.getResultList();
     }
 

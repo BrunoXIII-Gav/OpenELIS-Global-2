@@ -317,53 +317,63 @@ public class SampleItemDAOImpl extends BaseDAOImpl<SampleItem, String> implement
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsByCugCode(String cugCode) throws LIMSRuntimeException {
-        if (cugCode == null || cugCode.trim().isEmpty()) {
+    public List<String> findVoidedSampleItemIds(java.util.Collection<String> ids) {
+        if (ids.isEmpty())
+            return List.of();
+        var query = entityManager.createQuery("select i.id from SampleItem i where i.id in (:ids) and i.voided=true",
+                String.class);
+        return NumericStringIdQuery.bindMany(query, "ids", ids).getResultList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> findActiveCugCodesByPatientId(String patientId) {
+        if (patientId == null || patientId.isBlank())
+            return List.of();
+        var query = entityManager.createQuery("select i.cugCode from SampleItem i where "
+                + "(i.voided=false or i.voided is null) and i.cugCode is not null "
+                + "and exists(select h.id from SampleHuman h where h.sampleId=i.sample.id and h.patientId=:patient)",
+                String.class);
+        return NumericStringIdQuery.bind(query, "patient", patientId).getResultList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsByCugCode(String cugCode) {
+        if (cugCode == null || cugCode.isBlank())
             return false;
-        }
-        try {
-            String sql = "SELECT count(si.id) FROM sample_item si WHERE lower(si.cug_code) = :cugCode";
-            Number result = (Number) entityManager.unwrap(Session.class).createNativeQuery(sql)
-                    .setParameter("cugCode", cugCode.trim().toLowerCase()).getSingleResult();
-            return result != null && result.longValue() > 0L;
-        } catch (RuntimeException e) {
-            LogEvent.logError(e);
-            throw new LIMSRuntimeException("Error checking existing CUG code", e);
-        }
+        return entityManager
+                .createQuery("select count(i.id) from SampleItem i where lower(trim(i.cugCode))=:code "
+                        + "and (i.voided=false or i.voided is null)", Long.class)
+                .setParameter("code", cugCode.trim().toLowerCase(java.util.Locale.ROOT)).getSingleResult() > 0;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Sample findSampleByCugCode(String cugCode) throws LIMSRuntimeException {
-        if (cugCode == null || cugCode.trim().isEmpty()) {
-            return null;
-        }
-        try {
-            String hql = "SELECT si.sample FROM SampleItem si WHERE lower(si.cugCode) = :cugCode ORDER BY si.id DESC";
-            List<Sample> samples = entityManager.unwrap(Session.class).createQuery(hql, Sample.class)
-                    .setParameter("cugCode", cugCode.trim().toLowerCase()).setMaxResults(1).list();
-            return samples.isEmpty() ? null : samples.get(0);
-        } catch (RuntimeException e) {
-            LogEvent.logError(e);
-            throw new LIMSRuntimeException("Error finding sample by CUG code", e);
-        }
+    public Sample findSampleByCugCode(String code) {
+        SampleItem item = findSampleItemByCugCode(code);
+        return item == null ? null : item.getSample();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public SampleItem findSampleItemByCugCode(String cugCode) throws LIMSRuntimeException {
-        if (cugCode == null || cugCode.trim().isEmpty()) {
+    public SampleItem findSampleItemByCugCode(String code) {
+        if (code == null || code.isBlank())
             return null;
+        // Specimen labels identify the immutable row, independently of reusable CUGs.
+        if (code.trim().matches("OE-SI-[1-9][0-9]*")) {
+            var query = entityManager.createQuery("select i from SampleItem i join fetch i.sample where i.id=:id",
+                    SampleItem.class);
+            var matches = NumericStringIdQuery.bind(query, "id", code.trim().substring(6)).getResultList();
+            return matches.isEmpty() ? null : matches.get(0);
         }
-        try {
-            String hql = "FROM SampleItem si WHERE lower(si.cugCode) = :cugCode ORDER BY si.id DESC";
-            List<SampleItem> sampleItems = entityManager.unwrap(Session.class).createQuery(hql, SampleItem.class)
-                    .setParameter("cugCode", cugCode.trim().toLowerCase()).setMaxResults(1).list();
-            return sampleItems.isEmpty() ? null : sampleItems.get(0);
-        } catch (RuntimeException e) {
-            LogEvent.logError(e);
-            throw new LIMSRuntimeException("Error finding sample item by CUG code", e);
-        }
+        var matches = entityManager
+                .createQuery("select i from SampleItem i join fetch i.sample "
+                        + "where lower(trim(i.cugCode))=:code order by i.id", SampleItem.class)
+                .setParameter("code", code.trim().toLowerCase(java.util.Locale.ROOT)).setMaxResults(2).getResultList();
+        if (matches.size() > 1)
+            throw new org.openelisglobal.sample.exception.AmbiguousCugException();
+        return matches.isEmpty() ? null : matches.get(0);
     }
 
     @Override

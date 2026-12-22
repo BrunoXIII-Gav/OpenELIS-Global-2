@@ -66,18 +66,43 @@ public class AuditEventDAOImpl extends org.openelisglobal.common.daoimpl.BaseDAO
                 AuditEvent.class);
         bind(query, parameters);
         AuditValueResolver values = new AuditValueResolver(entityManager.unwrap(org.hibernate.Session.class));
-        List<AuditEventPage.Item> items = query.setFirstResult(filter.page() * filter.size())
-                .setMaxResults(filter.size()).getResultList().stream().map(
-                        event -> AuditEventPage.Item.from(event,
-                                event.getOldDisplayValue() != null ? event.getOldDisplayValue()
-                                        : values.resolve(event.getEntityName(), event.getField(), event.getOldValue(),
-                                                event.getFieldDefinitionId(), Map.of()),
-                                event.getNewDisplayValue() != null ? event.getNewDisplayValue()
-                                        : values.resolve(event.getEntityName(), event.getField(), event.getNewValue(),
-                                                event.getFieldDefinitionId(), Map.of()),
-                                values.recordLabel(event)))
+        var events = query.setFirstResult(filter.page() * filter.size()).setMaxResults(filter.size()).getResultList();
+        var reasons = dispositionReasons(events);
+        List<AuditEventPage.Item> items = events.stream()
+                .map(event -> AuditEventPage.Item.from(event,
+                        event.getOldDisplayValue() != null ? event.getOldDisplayValue()
+                                : values.resolve(event.getEntityName(), event.getField(), event.getOldValue(),
+                                        event.getFieldDefinitionId(), Map.of()),
+                        event.getNewDisplayValue() != null ? event.getNewDisplayValue()
+                                : values.resolve(event.getEntityName(), event.getField(), event.getNewValue(),
+                                        event.getFieldDefinitionId(), Map.of()),
+                        values.recordLabel(event),
+                        "cancellationReason".equals(event.getField()) || "voidReason".equals(event.getField())
+                                ? event.getNewValue()
+                                : reasons.get(event.getEntityName() + ":" + event.getEntityId())))
                 .toList();
         return new AuditEventPage(items, total, filter.page(), filter.size());
+    }
+
+    private Map<String, String> dispositionReasons(List<AuditEvent> events) {
+        var result = new LinkedHashMap<String, String>();
+        // Read the immutable ledger, including annulments performed before this fix.
+        for (var scope : List.of(
+                new String[] { "SampleItem", "sampleDisposition", "SampleLifecycleEvent", "sampleItemId" },
+                new String[] { "Analysis", "resultDisposition", "ResultLifecycleEvent", "analysisId" },
+                new String[] { "Sample", "orderDisposition", "OrderLifecycleEvent", "sampleId" })) {
+            var ids = events.stream().filter(e -> scope[0].equals(e.getEntityName()) && scope[1].equals(e.getField()))
+                    .map(AuditEvent::getEntityId).distinct().toList();
+            if (ids.isEmpty())
+                continue;
+            var query = entityManager.createQuery(
+                    "select e." + scope[3] + ", e.reason from " + scope[2] + " e where e." + scope[3] + " in (:ids)",
+                    Object[].class);
+            for (var row : org.openelisglobal.common.util.NumericStringIdQuery.bindMany(query, "ids", ids)
+                    .getResultList())
+                result.put(scope[0] + ":" + row[0], (String) row[1]);
+        }
+        return result;
     }
 
     private void bind(TypedQuery<?> query, Map<String, Object> parameters) {

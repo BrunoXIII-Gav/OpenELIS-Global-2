@@ -119,4 +119,10 @@
   <include relativeToChangelogFile="true" file="105-order-field-layout.xml"/>
   <include relativeToChangelogFile="true" file="106-analysis-document-files.xml"/>
   <include relativeToChangelogFile="true" file="107-analysis-repeat-attempt.xml"/>
+  <include relativeToChangelogFile="true" file="106-controlled-record-lifecycle.xml"/>
+  <include relativeToChangelogFile="true" file="109-audited-result-disposition.xml"/>
+  <include relativeToChangelogFile="true" file="110-sample-cascade-annulment.xml"/>
+    <include file="111-reusable-specimen-cug.xml" relativeToChangelogFile="true"/>
+  <include file="112-order-cascade-annulment.xml" relativeToChangelogFile="true"/>
+  <include file="113-direct-patient-deletion.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+ <changeSet id="111-reusable-specimen-cug" author="openelis">
+  <!-- Historical rows keep their original CUG. Only current specimens occupy it. -->
+  <sql>DROP INDEX IF EXISTS clinlims.idx_sample_item_cug_code_unique</sql>
+  <sql>CREATE UNIQUE INDEX idx_sample_item_cug_code_unique ON clinlims.sample_item(lower(trim(cug_code))) WHERE COALESCE(voided,false)=false</sql>
+  <!-- Technical reservations are not clinical history. Retire those whose
+       specimen was annulled before this upgrade, without touching that specimen. -->
+  <sql><![CDATA[DELETE FROM clinlims.sample_cug_reservation r WHERE r.status='CONSUMED'
+   AND EXISTS(SELECT 1 FROM clinlims.sample_item i JOIN clinlims.sample_human h ON h.samp_id=i.samp_id
+    WHERE i.voided=true AND i.cug_code=r.reserved_value AND i.samp_id=r.sample_id AND h.patient_id=r.patient_id)
+   AND NOT EXISTS(SELECT 1 FROM clinlims.sample_item i WHERE lower(trim(i.cug_code))=lower(trim(r.reserved_value)) AND COALESCE(i.voided,false)=false)]]></sql>
+  <rollback>
+   <sql splitStatements="false"><![CDATA[DO $$ BEGIN
+    IF EXISTS(SELECT cug_code FROM clinlims.sample_item WHERE cug_code IS NOT NULL GROUP BY cug_code HAVING count(*)>1)
+     THEN RAISE EXCEPTION 'Reused CUGs exist; rollback would discard historical identity'; END IF;
+   END $$;]]></sql>
+   <sql>DROP INDEX clinlims.idx_sample_item_cug_code_unique</sql>
+   <createIndex schemaName="clinlims" tableName="sample_item" indexName="idx_sample_item_cug_code_unique" unique="true"><column name="cug_code"/></createIndex>
+  </rollback>
+ </changeSet>
+</databaseChangeLog>

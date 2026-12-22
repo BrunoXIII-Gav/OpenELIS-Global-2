@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataset>
+    <sample id="2" lastupdated="2026-10-15 08:00:00" accession_number="OTHER0002" entered_date="2026-10-15" received_date="2026-10-15 08:00:00" />
+    <sample_human id="2" lastupdated="2026-10-15 08:00:00" samp_id="2" patient_id="11" />
+    <sample_item id="3" lastupdated="2026-10-15 08:00:00" samp_id="1" parent_sample_item_id="1" sort_order="2" quantity="1" rejected="false" voided="false" cug_code="1.2" />
+    <sample_item id="2" lastupdated="2026-10-15 08:00:00" samp_id="2" sort_order="1" quantity="1" rejected="false" voided="false" />
+    <analysis id="4" lastupdated="2026-10-15 08:00:00" sampitem_id="3" test_id="1" analysis_type="MANUAL" referred_out="false" corrected="false" />
+    <analysis id="2" lastupdated="2026-10-15 08:00:00" sampitem_id="1" test_id="1" analysis_type="MANUAL" referred_out="false" corrected="false" amends_analysis_id="1" />
+    <analysis id="3" lastupdated="2026-10-15 08:00:00" sampitem_id="1" test_id="1" analysis_type="MANUAL" referred_out="false" corrected="false" repeat_of_analysis_id="1" />
+    <calculation id="1" name="Shared calculation rule" sample_id="1" test_id="1" active="true" />
+    <calculation_operation id="1" calculation_id="1" operation_order="1" sample_id="1" type="INTEGER" value="2" />
+    <client_results_view id="1" result_id="1" last_updated="2026-10-15 08:00:00" />
+    <reflex_rule_action id="1" sample_id="1" />
+    <reflex_rule_condition id="1" sample_id="1" />
+    <result_calculation last_updated="2026-10-15 08:00:00" id="1" calculation_id="1" patient_id="10" result_id="1" />
+    <test_result_map result_calculation_id="1" test_id="1" result_id="1" />
+    <sample_additional_fields last_updated="2026-10-15 08:00:00" sample_id="1" field_name="CONTACT_TRACING_INDEX_NAME" field_value="Synthetic contact" />
+    <notebook last_updated="2026-10-15 08:00:00" id="1" title="Shared notebook" content="Shared protocol" status="DRAFT" />
+    <notebook_samples_list notebook_id="1" sample_item_id="1" />
+    <notebook_samples_list notebook_id="1" sample_item_id="2" />
+    <notebook_samples last_updated="2026-10-15 08:00:00" id="1" notebook_id="1" sample_item_id="1" />
+    <notification_config_option last_updated="2026-10-15 08:00:00" id="1" active="false" notification_nature="RESULT_VALIDATION" notification_method="EMAIL" notification_person_type="PATIENT" />
+    <notification_config_option last_updated="2026-10-15 08:00:00" id="2" active="false" notification_nature="RESULT_VALIDATION" notification_method="SMS" notification_person_type="PROVIDER" />
+    <additional_contacts notification_config_option_id="1" contact="synthetic@example.test" />
+    <analysis_notification_config last_updated="2026-10-15 08:00:00" id="1" analysis_id="1" />
+    <analysis_notification_config_config_option analysis_notification_config_id="1" notification_config_option_id="1" />
+    <analysis_notification_config_config_option analysis_notification_config_id="1" notification_config_option_id="2" />
+    <test_notification_config last_updated="2026-10-15 08:00:00" id="1" test_id="1" />
+    <test_notification_config_config_option test_notification_config_id="1" notification_config_option_id="2" />
+    <pathology_sample last_updated="2026-10-15 08:00:00" id="1" sample_id="1" status="GROSSING" />
+    <pathology_block last_updated="2026-10-15 08:00:00" id="1" pathology_sample_id="1" block_number="1" location="Synthetic block" />
+    <pathology_report last_updated="2026-10-15 08:00:00" report_type="PATHOLOGY" id="1" pathology_sample_id="1" />
+    <cytology_diagnosis last_updated="2026-10-15 08:00:00" id="1" negative_diagnosis="false" />
+    <cytology_diagnosis_result_map last_updated="2026-10-15 08:00:00" id="1" cytology_diagnosis_id="1" category="OTHER" result_type="TEXT" results="Synthetic diagnosis" />
+    <cytology_specimen_adequacy last_updated="2026-10-15 08:00:00" id="1" />
+    <cytology_sample last_updated="2026-10-15 08:00:00" id="2" sample_id="1" status="SCREENING" specimen_adequacy_id="1" cytology_diagnosis_id="1" />
+    <cytology_slide last_updated="2026-10-15 08:00:00" id="1" cytology_sample_id="2" />
+    <cytology_report last_updated="2026-10-15 08:00:00" report_type="PAP_SMEAR" id="1" cytology_sample_id="2" />
+    <immunohistochemistry_sample last_updated="2026-10-15 08:00:00" id="3" sample_id="1" pathology_sample_id="1" status="IN_PROGRESS" reffered="false" />
+    <immunohistochemistry_report last_updated="2026-10-15 08:00:00" report_type="IMMUNOHISTOCHEMISTRY" id="1" immunohistochemistry_sample_id="3" />
+    <inventory_item last_updated="2026-10-15 08:00:00" id="1" fhir_uuid="d2c44a59-6b7f-4bfd-80c3-e0eeaf8595aa" name="Shared item" item_type="REAGENT" units="mL" is_active="Y" />
+    <inventory_lot last_updated="2026-10-15 08:00:00" id="1" fhir_uuid="d2c44a59-6b7f-4bfd-80c3-e0eeaf8595ab" inventory_item_id="1" lot_number="SYNTHETIC" initial_quantity="100" current_quantity="95" qc_status="PENDING" status="ACTIVE" version="0" />
+    <inventory_usage last_updated="2026-10-15 08:00:00" id="1" inventory_item_id="1" lot_id="1" test_result_id="1" quantity_used="5" usage_date="2026-10-15 08:00:00" performed_by_user="7" />
+</dataset>

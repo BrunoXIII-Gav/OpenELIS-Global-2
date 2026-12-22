@@ -68,6 +68,13 @@ public interface SampleItemDAO extends BaseDAO<SampleItem, String> {
 
     void lockAndRefreshForCugChange(SampleItem item);
 
+    List<String> findActiveCugCodesByPatientId(String patientId);
+
+    List<String> findVoidedSampleItemIds(java.util.Collection<String> ids);
+
+    /**
+     * Occupancy checks exclude annulled specimens, whose CUG remains historical.
+     */
     boolean existsByCugCode(String cugCode) throws LIMSRuntimeException;
 
     Sample findSampleByCugCode(String cugCode) throws LIMSRuntimeException;

@@ -205,12 +205,17 @@ public class CustomRoleDefinitionServiceImpl implements CustomRoleDefinitionServ
         }
 
         Map<String, ModulePermissionForm> permissionsByModule = new LinkedHashMap<>();
-        permissions.forEach(permission -> {
-            ModulePermissionForm modulePermission = permissionsByModule.computeIfAbsent(permission.getModuleKey(),
-                    ignored -> newModulePermission(permission.getModuleKey(), permission.isAllLabUnits(), permission
-                            .getLabUnitScopes().stream().map(RoleModulePermissionLabUnitScope::getLabUnitId).toList()));
-            modulePermission.getActionKeys().add(permission.getActionKey());
-        });
+        permissions.stream()
+                .filter(permission -> !("patients".equals(permission.getModuleKey())
+                        && Set.of("suppress", "approve-suppression").contains(permission.getActionKey())))
+                .forEach(permission -> {
+                    ModulePermissionForm modulePermission = permissionsByModule.computeIfAbsent(
+                            permission.getModuleKey(),
+                            ignored -> newModulePermission(permission.getModuleKey(), permission.isAllLabUnits(),
+                                    permission.getLabUnitScopes().stream()
+                                            .map(RoleModulePermissionLabUnitScope::getLabUnitId).toList()));
+                    modulePermission.getActionKeys().add(permission.getActionKey());
+                });
         roleFieldRestrictionService.getByRoleId(Integer.parseInt(roleId)).forEach(restriction -> {
             ModulePermissionForm modulePermission = permissionsByModule.get(restriction.getModuleKey());
             if (modulePermission != null) {

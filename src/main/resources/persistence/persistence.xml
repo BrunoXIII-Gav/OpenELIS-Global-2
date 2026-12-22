@@ -127,6 +127,11 @@
         <class>org.openelisglobal.analysis.valueholder.AnalysisTubeUsage</class>
         <class>org.openelisglobal.analysis.valueholder.AnalysisTubeLabel</class>
 
+        <class>org.openelisglobal.recordlifecycle.valueholder.RecordDeletionRequest</class>
+        <class>org.openelisglobal.recordlifecycle.valueholder.RetiredPatientCode</class>
+        <class>org.openelisglobal.resultlifecycle.valueholder.ResultLifecycleEvent</class>
+        <class>org.openelisglobal.samplelifecycle.valueholder.SampleLifecycleEvent</class>
+        <class>org.openelisglobal.orderlifecycle.valueholder.OrderLifecycleEvent</class>
         <properties>
             <property name="hibernate.cfg_xml_file"
                 value="classpath:hibernate/hibernate.cfg.xml" />

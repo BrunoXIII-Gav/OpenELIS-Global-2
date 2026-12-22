@@ -42,6 +42,10 @@ public class SampleManagementSaveVersionTest {
     @InjectMocks
     private SampleManagementServiceImpl service;
     @Mock
+    private org.openelisglobal.sample.service.OrderTestRemovalService orderTestRemovalService;
+    @Mock
+    private org.openelisglobal.sample.service.OrderAuthorizationService orderCancellationAuthorization;
+    @Mock
     private SampleItemService sampleItems;
     @Mock
     private org.openelisglobal.sampleitem.dao.SampleItemDAO sampleItemDAO;
@@ -57,6 +61,10 @@ public class SampleManagementSaveVersionTest {
     private SampleTypeAdditionalFieldService additionalFields;
     @Mock
     private AnalysisService analyses;
+    @Mock
+    private org.openelisglobal.sample.service.SampleCugService sampleCugService;
+    @Mock
+    private org.openelisglobal.sample.dao.SampleCugReservationDAO cugReservations;
     private Object previousFactory;
     private SampleItem original;
     private SaveSampleManagementChangesForm form;
@@ -66,6 +74,7 @@ public class SampleManagementSaveVersionTest {
 
     @Before
     public void setup() {
+        when(orderCancellationAuthorization.canAccessAllTests(anyString(), anyList(), eq("cancel"))).thenReturn(true);
         previousFactory = ReflectionTestUtils.getField(SpringContext.class, "factory");
         AutowireCapableBeanFactory factory = mock(AutowireCapableBeanFactory.class);
         IStatusService statuses = mock(IStatusService.class);
@@ -105,6 +114,7 @@ public class SampleManagementSaveVersionTest {
             merged.setSample(incoming.getSample());
             merged.setTypeOfSample(incoming.getTypeOfSample());
             merged.setCugCode(incoming.getCugCode());
+            merged.setVoided(incoming.isVoided());
             merged.setQuantity(incoming.getQuantity());
             merged.setUnitOfMeasure(incoming.getUnitOfMeasure());
             merged.setCollector(incoming.getCollector());
@@ -161,6 +171,10 @@ public class SampleManagementSaveVersionTest {
     @Test
     public void removingSampleUsesTheMergedVersionAndStillCancelsItsTests() {
         update.setRemoveSample(true);
+        var patient = new org.openelisglobal.patient.valueholder.Patient();
+        patient.setId("10");
+        when(sampleHumanService.getPatientForSample(any())).thenReturn(patient);
+        form.setCancellationReason("Synthetic cancellation");
         Analysis analysis = new Analysis();
         analysis.setId("9");
         analysis.setStatusId("20");
@@ -169,6 +183,9 @@ public class SampleManagementSaveVersionTest {
         assertEquals(1, response.getUpdatedSamplesCount());
         assertEquals(1, response.getCancelledTestsCount());
         assertEquals("88", persisted.get().getStatusId());
+        assertTrue(persisted.get().isVoided());
+        assertEquals("13.1", persisted.get().getCugCode());
+        verify(sampleCugService).releaseRemovedSampleCug(original, "10", "1");
         assertEquals("99", analysis.getStatusId());
         verify(analyses).update(analysis);
     }

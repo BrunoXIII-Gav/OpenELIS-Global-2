@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+ <changeSet id="113-direct-patient-deletion" author="openelis">
+  <addColumn schemaName="clinlims" tableName="record_deletion_request">
+   <column name="execution_mode" type="varchar(20)" defaultValue="LEGACY"><constraints nullable="false"/></column>
+  </addColumn>
+  <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION clinlims.patient_suppression_allows(entity_name text, entity_id text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,clinlims AS $$
+ SELECT EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+ WHERE r.id=current_setting('openelis.patient_suppression_id',true)
+ AND r.status='EXECUTING' AND r.target_type='patient' AND length(trim(r.reason))>0
+ AND length(trim(r.requested_by))>0
+ AND (r.execution_mode='DIRECT' OR (r.execution_mode='LEGACY' AND
+   (NOT r.clinical_data OR (r.approved_by IS NOT NULL AND r.approved_by<>r.requested_by AND length(trim(r.approval_reason))>0))))
+ AND (r.manifest::jsonb->'Patient') ? r.target_id
+ AND (r.manifest::jsonb->entity_name) ? entity_id);
+$$;
+CREATE OR REPLACE FUNCTION clinlims.begin_patient_suppression(operation_id text) RETURNS integer
+LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ PERFORM 1 FROM clinlims.record_deletion_request WHERE id=operation_id FOR UPDATE;
+ PERFORM set_config('openelis.patient_suppression_id',operation_id,true);
+ IF NOT EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+   WHERE r.id=operation_id AND clinlims.patient_suppression_allows('Patient',r.target_id)) THEN
+  RAISE EXCEPTION 'Authorized patient deletion required';
+ END IF;
+ RETURN 1;
+END $$;
+]]></sql>
+  <rollback>
+   <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM clinlims.record_deletion_request WHERE execution_mode='DIRECT') THEN RAISE EXCEPTION 'Direct deletion receipts exist; retain their execution mode before rollback'; END IF; END $$;
+CREATE OR REPLACE FUNCTION clinlims.patient_suppression_allows(entity_name text, entity_id text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,clinlims AS $$
+ SELECT EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+ WHERE r.id=current_setting('openelis.patient_suppression_id',true)
+ AND r.status='EXECUTING' AND r.target_type='patient' AND length(trim(r.reason))>0
+ AND (NOT r.clinical_data OR (r.approved_by IS NOT NULL AND r.approved_by<>r.requested_by AND length(trim(r.approval_reason))>0))
+ AND (r.manifest::jsonb->'Patient') ? r.target_id
+ AND (r.manifest::jsonb->entity_name) ? entity_id);
+$$;
+CREATE OR REPLACE FUNCTION clinlims.begin_patient_suppression(operation_id text) RETURNS integer
+LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ PERFORM 1 FROM clinlims.record_deletion_request WHERE id=operation_id FOR UPDATE;
+ PERFORM set_config('openelis.patient_suppression_id',operation_id,true);
+ IF NOT EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+   WHERE r.id=operation_id AND clinlims.patient_suppression_allows('Patient',r.target_id)) THEN
+  RAISE EXCEPTION 'Approved patient suppression required';
+ END IF;
+ RETURN 1;
+END $$;
+]]></sql>
+   <dropColumn schemaName="clinlims" tableName="record_deletion_request" columnName="execution_mode"/>
+  </rollback>
+ </changeSet>
+</databaseChangeLog>

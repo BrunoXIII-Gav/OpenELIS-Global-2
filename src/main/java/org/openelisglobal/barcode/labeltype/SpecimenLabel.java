@@ -196,7 +196,7 @@ public class SpecimenLabel extends Label {
 
         // add code
         String sampleCode = sampleItem.getSortOrder();
-        setCode(labNo + "." + sampleCode);
+        setCode(specimenCode(sampleItem, labNo + "." + sampleCode));
 
         setValueFont(new Font(FontFamily.HELVETICA, 7, Font.NORMAL));
         setNameFont(new Font(FontFamily.HELVETICA, 7, Font.BOLD));
@@ -304,10 +304,18 @@ public class SpecimenLabel extends Label {
         if (StringUtil.isNullorNill(sampleCode)) {
             sampleCode = labNo + "." + sampleItem.getSortOrder();
         }
-        setCode(sampleCode);
+        setCode(specimenCode(sampleItem, sampleCode));
 
         setValueFont(new Font(FontFamily.HELVETICA, 7, Font.NORMAL));
         setNameFont(new Font(FontFamily.HELVETICA, 7, Font.BOLD));
+    }
+
+    private String specimenCode(SampleItem item, String legacyCode) {
+        if (StringUtils.isBlank(item.getCugCode()) || StringUtils.isBlank(item.getId()))
+            return legacyCode;
+        belowFields.add(new LabelField(MessageUtil.getMessage("sample.cug.label"), item.getCugCode(), 12));
+        // Reprinting an old label keeps the same identity even after its CUG is reused.
+        return org.openelisglobal.barcode.SpecimenBarcode.code(item, legacyCode);
     }
 
     /**
