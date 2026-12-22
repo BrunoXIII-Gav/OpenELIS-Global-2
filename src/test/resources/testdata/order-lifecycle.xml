@@ -1,14 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <dataset>
- <sample id="3" entered_date="2026-10-15" received_date="2026-10-15 08:00:00" lastupdated="2026-10-15 08:00:00" accession_number="SYNTHETIC-ORDER-3"/>
- <sample id="4" entered_date="2026-10-15" received_date="2026-10-15 08:00:00" lastupdated="2026-10-15 08:00:00" accession_number="SYNTHETIC-EMPTY-ORDER"/>
- <sample_human id="3" lastupdated="2026-10-15 08:00:00" samp_id="3" patient_id="10"/>
- <sample_human id="4" lastupdated="2026-10-15 08:00:00" samp_id="4" patient_id="10"/>
- <sample_item id="10" lastupdated="2026-10-15 08:00:00" samp_id="3" quantity="1" sort_order="1" rejected="false" voided="false" cug_code="1.3"/>
- <sample_item id="11" lastupdated="2026-10-15 08:00:00" samp_id="3" quantity="1" sort_order="2" rejected="false" voided="false" cug_code="1.4"/>
- <sample_item id="12" lastupdated="2026-10-15 08:00:00" samp_id="3" parent_sample_item_id="10" quantity="1" sort_order="3" rejected="false" voided="false" cug_code="1.5"/>
- <result_file id="10" last_updated="2026-10-15 08:00:00" file_name="synthetic-order.pdf"/>
- <analysis id="10" lastupdated="2026-10-15 08:00:00" sampitem_id="10" test_id="1" status_id="1" analysis_type="MANUAL" referred_out="false" corrected="false"/>
- <analysis id="11" lastupdated="2026-10-15 08:00:00" sampitem_id="11" test_id="1" status_id="1" result_file_id="10" amends_analysis_id="10" analysis_type="MANUAL" referred_out="false" corrected="false"/>
- <result id="10" lastupdated="2026-10-15 08:00:00" analysis_id="11" value="Synthetic order result" significant_digits="0" grouping="0"/>
+    <sample id="3" entered_date="2026-10-15"
+        received_date="2026-10-15 08:00:00" lastupdated="2026-10-15 08:00:00"
+        accession_number="SYNTHETIC-ORDER-3" />
+    <sample id="4" entered_date="2026-10-15"
+        received_date="2026-10-15 08:00:00" lastupdated="2026-10-15 08:00:00"
+        accession_number="SYNTHETIC-EMPTY-ORDER" />
+    <sample_human id="3" lastupdated="2026-10-15 08:00:00"
+        samp_id="3" patient_id="10" />
+    <sample_human id="4" lastupdated="2026-10-15 08:00:00"
+        samp_id="4" patient_id="10" />
+    <sample_item id="10" lastupdated="2026-10-15 08:00:00"
+        samp_id="3" quantity="1" sort_order="1" rejected="false"
+        voided="false" cug_code="1.3" />
+    <sample_item id="11" lastupdated="2026-10-15 08:00:00"
+        samp_id="3" quantity="1" sort_order="2" rejected="false"
+        voided="false" cug_code="1.4" />
+    <sample_item id="12" lastupdated="2026-10-15 08:00:00"
+        samp_id="3" parent_sample_item_id="10" quantity="1" sort_order="3"
+        rejected="false" voided="false" cug_code="1.5" />
+    <result_file id="10" last_updated="2026-10-15 08:00:00"
+        file_name="synthetic-order.pdf" />
+    <analysis id="10" lastupdated="2026-10-15 08:00:00"
+        sampitem_id="10" test_id="1" status_id="1" analysis_type="MANUAL"
+        referred_out="false" corrected="false" />
+    <analysis id="11" lastupdated="2026-10-15 08:00:00"
+        sampitem_id="11" test_id="1" status_id="1" result_file_id="10"
+        amends_analysis_id="10" analysis_type="MANUAL" referred_out="false"
+        corrected="false" />
+    <result id="10" lastupdated="2026-10-15 08:00:00"
+        analysis_id="11" value="Synthetic order result" significant_digits="0"
+        grouping="0" />
 </dataset>
