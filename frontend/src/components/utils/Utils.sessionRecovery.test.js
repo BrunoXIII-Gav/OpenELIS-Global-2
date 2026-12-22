@@ -10,6 +10,8 @@ import {
 } from "../security/sessionRecovery";
 import { emitAccessDeniedEvent } from "../security/accessDenied";
 
+import { lifecycleGet } from "../recordLifecycle/lifecycleApi";
+
 jest.mock("../security/accessDenied", () => ({
   emitAccessDeniedEvent: jest.fn(),
 }));
@@ -43,6 +45,25 @@ describe("Shared API calls with an expired SAML session", () => {
     dismissSessionRecovery();
   });
 
+  it("announces an ambiguous CUG without selecting data or triggering session recovery", async () => {
+    const conflict = response(409);
+    conflict.headers.set("X-OpenELIS-Error-Code", "sample.cug.ambiguous");
+    global.fetch.mockResolvedValue(conflict);
+    const notice = jest.fn();
+    window.addEventListener("openelis:ambiguous-cug", notice);
+    try {
+      getFromOpenElisServer(
+        "/rest/sample-management/search?accessionNumber=6000.1",
+        callback,
+      );
+      await wait(() => expect(callback).toHaveBeenCalledWith(undefined));
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("openelis:ambiguous-cug", notice);
+    }
+  });
+
   it.each([401, 200])(
     "offers recovery for status %s without giving login HTML to the form",
     async (status) => {
@@ -68,6 +89,15 @@ describe("Shared API calls with an expired SAML session", () => {
       );
     },
   );
+
+  it("rejects an optional follow-up 403 without denying the authorized Patients page", async () => {
+    global.fetch.mockResolvedValue(response(403));
+    await expect(
+      lifecycleGet("/follow-up", { suppressAccessDeniedDialog: true }),
+    ).rejects.toThrow("record.lifecycle.unavailable");
+    expect(emitAccessDeniedEvent).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
 
   it.each([postToOpenElisServer, postToOpenElisServerJsonResponse])(
     "does not report a successful save or automatically repeat an expired POST",
