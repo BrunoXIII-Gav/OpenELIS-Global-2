@@ -231,9 +231,7 @@ public class PatientDashBoardProvider {
             return false;
         }
 
-        boolean hasCollector = StringUtils.isNotBlank(sampleItem.getCollector());
-        boolean hasCollectionDate = sampleItem.getCollectionDate() != null;
-        if (!(hasCollector && hasCollectionDate)) {
+        if (sampleItem.getCollectionDate() == null) {
             return false;
         }
 

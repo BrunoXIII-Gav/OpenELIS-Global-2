@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
@@ -21,6 +22,7 @@ import org.openelisglobal.analysis.valueholder.Analysis;
 import org.openelisglobal.authorization.service.ModuleAuthorizationService;
 import org.openelisglobal.common.services.IStatusService;
 import org.openelisglobal.common.services.StatusService;
+import org.openelisglobal.sample.bean.SampleTypeAdditionalFieldPayload;
 import org.openelisglobal.sample.service.SampleTypeAdditionalFieldService;
 import org.openelisglobal.sample.valueholder.Sample;
 import org.openelisglobal.sampleitem.dto.SaveSampleManagementChangesResponse;
@@ -156,6 +158,66 @@ public class SampleManagementSaveVersionTest {
         assertEquals("117", persisted.get().getCollectorUserId());
         assertEquals(Timestamp.valueOf("2026-10-11 14:31:00"), persisted.get().getCollectionDate());
         verify(sampleItems, times(2)).update(any(SampleItem.class));
+    }
+
+    @Test
+    public void completingCollectionDoesNotRequireACollector() {
+        original.setCollector(null);
+        original.setCollectorUserId(null);
+        update.setCollector(null);
+        update.setCollectorUserId(null);
+
+        SaveSampleManagementChangesResponse response = service.saveSampleManagementChanges(form, "1");
+
+        assertEquals(1, response.getUpdatedSamplesCount());
+        assertEquals(SampleDataCompletionStatus.COMPLETED, persisted.get().getDataCompletionState());
+        assertNull(persisted.get().getCollector());
+        assertNull(persisted.get().getCollectorUserId());
+    }
+
+    @Test
+    public void clearingTheCollectorDoesNotReturnACompletedSampleToPending() {
+        original.setDataCompletionState(SampleDataCompletionStatus.COMPLETED);
+        update.setCollector(" ");
+        update.setCollectorUserId("");
+
+        service.saveSampleManagementChanges(form, "1");
+
+        assertEquals(SampleDataCompletionStatus.COMPLETED, persisted.get().getDataCompletionState());
+        assertNull(persisted.get().getCollector());
+        assertNull(persisted.get().getCollectorUserId());
+    }
+
+    @Test
+    public void completingWithoutACollectorStillRequiresQuantityAndUnitOfMeasure() {
+        update.setCollector("");
+        update.setCollectorUserId("");
+        update.setQuantity("");
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.PENDING_COMPLETION, persisted.get().getDataCompletionState());
+
+        update.setQuantity("4");
+        update.setUnitOfMeasureId("");
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.PENDING_COMPLETION, persisted.get().getDataCompletionState());
+    }
+
+    @Test
+    public void completingWithoutACollectorStillRequiresConfiguredAdditionalFields() {
+        update.setCollector("");
+        update.setCollectorUserId("");
+        SampleTypeAdditionalFieldPayload field = new SampleTypeAdditionalFieldPayload();
+        field.setFieldKey("tube_volume");
+        field.setRequired(true);
+        when(additionalFields.getFieldsForSampleType("2", false, false)).thenReturn(List.of(field));
+        when(additionalFields.getFieldValuesForSampleItem("2", "54")).thenReturn(Map.of());
+
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.PENDING_COMPLETION, persisted.get().getDataCompletionState());
+
+        when(additionalFields.getFieldValuesForSampleItem("2", "54")).thenReturn(Map.of("tube_volume", "1"));
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.COMPLETED, persisted.get().getDataCompletionState());
     }
 
     @Test

@@ -902,8 +902,7 @@ public class SampleManagementServiceImpl implements SampleManagementService {
 
     private boolean hasCompletedSampleData(SampleItem sampleItem) {
         return sampleItem.getQuantity() != null && sampleItem.getUnitOfMeasure() != null
-                && !GenericValidator.isBlankOrNull(sampleItem.getCollector()) && sampleItem.getCollectionDate() != null
-                && hasCompletedRequiredAdditionalFields(sampleItem);
+                && sampleItem.getCollectionDate() != null && hasCompletedRequiredAdditionalFields(sampleItem);
     }
 
     private boolean hasCompletedRequiredAdditionalFields(SampleItem sampleItem) {
