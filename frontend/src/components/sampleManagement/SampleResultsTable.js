@@ -170,6 +170,7 @@ function SampleResultsTable({
   const [savingBySampleId, setSavingBySampleId] = useState({});
   const componentMounted = useRef(false);
   const lastSampleSignatureRef = useRef("");
+  const pendingUomTypesRef = useRef(new Set());
 
   useEffect(() => {
     let active = true;
@@ -494,14 +495,19 @@ function SampleResultsTable({
     );
 
     sampleTypeIds.forEach((sampleTypeId) => {
-      if (uomAssignmentsBySampleType[sampleTypeId] !== undefined) {
+      if (
+        uomAssignmentsBySampleType[sampleTypeId] !== undefined ||
+        pendingUomTypesRef.current.has(sampleTypeId)
+      ) {
         return;
       }
+      pendingUomTypesRef.current.add(sampleTypeId);
       getFromOpenElisServer(
         `/rest/sample-management/uom-assignments?sampleTypeId=${encodeURIComponent(
           sampleTypeId,
         )}`,
         (response) => {
+          pendingUomTypesRef.current.delete(sampleTypeId);
           if (!componentMounted.current || !Array.isArray(response)) {
             return;
           }
@@ -529,6 +535,7 @@ function SampleResultsTable({
   }, [sampleItems]);
 
   useEffect(() => {
+    let active = true;
     const restrictedFieldGroupKeys = new Set(
       sampleItems.flatMap((item) => item.restrictedFieldGroupKeys || []),
     );
@@ -550,10 +557,24 @@ function SampleResultsTable({
     }
 
     sampleTypeIds.forEach((sampleTypeId) => {
+      const samplesForType = sampleItems.filter(
+        (item) => String(item.sampleTypeId) === String(sampleTypeId),
+      );
+      // Search already supplies sample-scoped options and test names. Retain the
+      // template request only for older or incomplete search responses.
+      const needsTemplate = samplesForType.some(
+        (item) =>
+          !Array.isArray(item.additionalFields) ||
+          (item.orderedTests || []).some((test) => {
+            const name = String(test?.testName || test?.name || "").trim();
+            return !name || /^\d+$/.test(name);
+          }),
+      );
+      if (!needsTemplate) return;
       getFromOpenElisServer(
         `/rest/sample-type-tests?sampleType=${sampleTypeId}`,
         (response) => {
-          if (!componentMounted.current) {
+          if (!active || !componentMounted.current) {
             return;
           }
           const configuredFields = Array.isArray(response?.additionalFields)
@@ -626,9 +647,13 @@ function SampleResultsTable({
         },
       );
     });
+    return () => {
+      active = false;
+    };
   }, [sampleItems]);
 
   useEffect(() => {
+    let active = true;
     const restrictedFieldGroupKeys = new Set(
       sampleItems.flatMap((item) => item.restrictedFieldGroupKeys || []),
     );
@@ -642,10 +667,26 @@ function SampleResultsTable({
       if (!item?.id || !item?.sampleTypeId) {
         return;
       }
+      if (
+        item.additionalFieldValues &&
+        typeof item.additionalFieldValues === "object" &&
+        !Array.isArray(item.additionalFieldValues)
+      ) {
+        // These values were filtered by the search endpoint for this sample.
+        // Keep unsaved edits if a parent renders the same sample again.
+        setAdditionalFieldValuesBySampleId((prev) => ({
+          ...prev,
+          [item.id]: {
+            ...item.additionalFieldValues,
+            ...(prev[item.id] || {}),
+          },
+        }));
+        return;
+      }
       getFromOpenElisServer(
         `/rest/sample-type-additional-fields/values?sampleTypeId=${item.sampleTypeId}&sampleItemId=${item.id}`,
         (response) => {
-          if (!componentMounted.current) {
+          if (!active || !componentMounted.current) {
             return;
           }
           if (!response || typeof response !== "object") {
@@ -661,6 +702,9 @@ function SampleResultsTable({
         },
       );
     });
+    return () => {
+      active = false;
+    };
   }, [sampleItems]);
 
   useEffect(() => {

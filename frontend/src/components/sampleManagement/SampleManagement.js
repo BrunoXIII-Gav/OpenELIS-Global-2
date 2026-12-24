@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useState, useRef } from "react";
 import {
   Grid,
   Column,
@@ -99,7 +99,47 @@ export default function SampleManagement() {
    * @param {Object} response - SearchSamplesResponse from backend
    * @param {Object} error - Error object if search failed
    */
+  const refreshRequest = useRef(null);
+  useEffect(() => () => refreshRequest.current?.abort(), []);
+
+  // Refresh only this search. A subsequent search or unmount retires it, so
+  // an old response cannot restore specimens that are no longer displayed.
+  const refreshResults = () => {
+    if (!searchResponse?.accessionNumber) return;
+    refreshRequest.current?.abort();
+    const controller = new AbortController();
+    refreshRequest.current = controller;
+    getFromOpenElisServer(
+      `/rest/sample-management/search?accessionNumber=${encodeURIComponent(searchResponse.accessionNumber)}&includeTests=true`,
+      (refreshed) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(refreshed?.sampleItems)) {
+          setSearchError({
+            message: intl.formatMessage({
+              id: "sample.management.search.error.general",
+            }),
+          });
+          return;
+        }
+        setSearchResponse(enrichSearchResponse(refreshed));
+        const visible = new Set(
+          refreshed.sampleItems.map((item) => String(item.id)),
+        );
+        setSelectedSampleIds((ids) =>
+          ids.filter((id) => visible.has(String(id))),
+        );
+        setCurrentTestsVisibleBySampleId((previous) =>
+          Object.fromEntries(
+            Object.entries(previous).filter(([id]) => visible.has(String(id))),
+          ),
+        );
+      },
+      controller.signal,
+    );
+  };
+
   const handleSearchResults = (response, error) => {
+    refreshRequest.current?.abort();
     setSearchResponse(enrichSearchResponse(response));
     setSearchError(error);
 
@@ -362,12 +402,7 @@ export default function SampleManagement() {
       setSearchError(null);
 
       if (searchResponse?.accessionNumber) {
-        const currentUrl = new URL(window.location.href);
-        currentUrl.searchParams.set(
-          "accessionNumber",
-          searchResponse.accessionNumber,
-        );
-        window.location.assign(currentUrl.toString());
+        refreshResults();
         return;
       }
     } else {

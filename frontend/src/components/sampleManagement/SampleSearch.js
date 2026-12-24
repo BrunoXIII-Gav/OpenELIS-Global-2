@@ -24,10 +24,12 @@ function SampleSearch({ onSearchResults, includeTests = false }) {
   const [searchValue, setSearchValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const debounceTimerRef = useRef(null);
+  const requestRef = useRef(null);
 
   // Cleanup debounce timer on unmount
   useEffect(() => {
     return () => {
+      requestRef.current?.abort();
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -39,6 +41,7 @@ function SampleSearch({ onSearchResults, includeTests = false }) {
    */
   const performSearch = useCallback(
     (accessionNumber) => {
+      requestRef.current?.abort();
       if (!accessionNumber || accessionNumber.trim() === "") {
         // Clear results when search is empty
         onSearchResults(null, null);
@@ -52,21 +55,28 @@ function SampleSearch({ onSearchResults, includeTests = false }) {
         accessionNumber.trim(),
       )}&includeTests=${includeTests}`;
 
-      getFromOpenElisServer(endpoint, (response) => {
-        setIsLoading(false);
+      const controller = new AbortController();
+      requestRef.current = controller;
+      getFromOpenElisServer(
+        endpoint,
+        (response) => {
+          if (controller.signal.aborted) return;
+          setIsLoading(false);
 
-        if (response) {
-          // Successful response
-          onSearchResults(response, null);
-        } else {
-          // Error or no data
-          onSearchResults(null, {
-            message: intl.formatMessage({
-              id: "sample.management.search.error.general",
-            }),
-          });
-        }
-      });
+          if (response) {
+            // Successful response
+            onSearchResults(response, null);
+          } else {
+            // Error or no data
+            onSearchResults(null, {
+              message: intl.formatMessage({
+                id: "sample.management.search.error.general",
+              }),
+            });
+          }
+        },
+        controller.signal,
+      );
     },
     [includeTests, onSearchResults, intl],
   );
@@ -84,9 +94,7 @@ function SampleSearch({ onSearchResults, includeTests = false }) {
 
       hasSearchedInitial.current = true;
 
-      setTimeout(() => {
-        performSearch(accessionFromUrl);
-      }, 100);
+      performSearch(accessionFromUrl);
     }
   }, [performSearch]);
 
