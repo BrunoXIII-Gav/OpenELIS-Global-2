@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -87,12 +88,29 @@ function SampleTypeTestAssign() {
     }
   };
 
+  const refreshData = () => {
+    setIsLoading(true);
+    getFromOpenElisServer("/rest/SampleTypeTestAssign", (res) => {
+      if (!componentMounted.current || !res) return;
+      setConfirmation(false);
+      setSampleTypeTestAssignModal(false);
+      setSampleTypeTestAssignPost({
+        testId: "",
+        testValue: "",
+        sampleTypeIdNew: "",
+        sampleTypeNameNew: "",
+        sampleTypeIdOld: "",
+        sampleTypeNameOld: "",
+      });
+      handleSampleTypeTestAssignList(res);
+    });
+  };
+
   const handlePostSampleTypeTestAssignListCall = () => {
     if (
       !sampleTypeTestAssignPost.testId ||
       !sampleTypeTestAssignPost.sampleTypeIdNew
     ) {
-      window.location.reload();
       return;
     }
     postToOpenElisServerJsonResponse(
@@ -109,7 +127,7 @@ function SampleTypeTestAssign() {
   };
 
   const handlePostSampleTypeTestAssignListCallBack = (res) => {
-    if (res) {
+    if (requestSucceeded(res)) {
       setIsLoading(false);
       addNotification({
         title: intl.formatMessage({
@@ -120,9 +138,7 @@ function SampleTypeTestAssign() {
         }),
         kind: NotificationKinds.success,
       });
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      refreshData();
     } else {
       addNotification({
         kind: NotificationKinds.error,
@@ -130,9 +146,6 @@ function SampleTypeTestAssign() {
         message: intl.formatMessage({ id: "server.error.msg" }),
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
     }
   };
 
@@ -290,7 +303,7 @@ function SampleTypeTestAssign() {
         }}
         onRequestClose={() => {
           setSampleTypeTestAssignModal(false);
-          window.location.reload();
+          refreshData();
         }}
         preventCloseOnClickOutside={true}
         shouldSubmitOnEnter={true}

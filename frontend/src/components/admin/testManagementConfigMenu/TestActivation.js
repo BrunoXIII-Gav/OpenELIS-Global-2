@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -637,8 +638,26 @@ function TestActivation() {
     );
   }
 
+  const refreshData = () => {
+    setIsLoading(true);
+    getFromOpenElisServer("/rest/TestActivation", (res) => {
+      if (!componentMounted.current || !res) return;
+      setIsConfirmModalOpen(false);
+      setJsonChangeList({
+        activateSample: [],
+        deactivateSample: [],
+        activateTest: [],
+        deactivateTest: [],
+      });
+      setSampleTypeIdToListMapTests([]);
+      setTestArrangementArray([]);
+      setSampleTypeArrangementActivate(false);
+      handleTestActivationData(res);
+    });
+  };
+
   function testActivationPostCallback(res) {
-    if (res) {
+    if (requestSucceeded(res)) {
       setIsLoading(false);
       addNotification({
         title: intl.formatMessage({
@@ -650,9 +669,7 @@ function TestActivation() {
         kind: NotificationKinds.success,
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      refreshData();
     } else {
       addNotification({
         kind: NotificationKinds.error,
@@ -660,9 +677,6 @@ function TestActivation() {
         message: intl.formatMessage({ id: "server.error.msg" }),
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
     }
   }
 
@@ -732,10 +746,7 @@ function TestActivation() {
       (item) => String(item.id) === String(sampleTypeId),
     );
 
-    if (!sampleType) {
-      window.location.reload();
-      return;
-    }
+    if (!sampleType) return;
 
     const alreadyExists = sampleTypesWithIdValueActivatedSorting.some(
       (item) => String(item.id) === String(sampleTypeId),
@@ -1043,7 +1054,7 @@ function TestActivation() {
                 <FormattedMessage id="label.button.submit" />
               </Button>{" "}
               <Button
-                onClick={() => window.location.reload()}
+                onClick={() => refreshData()}
                 kind="tertiary"
                 type="button"
               >
@@ -1214,7 +1225,7 @@ function TestActivation() {
                 <FormattedMessage id="label.button.submit" />
               </Button>{" "}
               <Button
-                onClick={() => window.location.reload()}
+                onClick={() => refreshData()}
                 kind="tertiary"
                 type="button"
               >
@@ -1237,7 +1248,7 @@ function TestActivation() {
         }}
         onRequestClose={() => {
           setIsConfirmModalOpen(false);
-          window.location.reload();
+          refreshData();
         }}
         preventCloseOnClickOutside={true}
         shouldSubmitOnEnter={true}
