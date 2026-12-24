@@ -1,3 +1,4 @@
+import useInAppNavigation from "../../common/useInAppNavigation";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -57,6 +58,7 @@ let breadcrumbs = [
 ];
 
 function PanelManagement() {
+  const navigate = useInAppNavigation();
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
 
@@ -87,6 +89,7 @@ function PanelManagement() {
               <UnorderedList>
                 <ClickableTile
                   href="/MasterListsPage/PanelCreate"
+                  onClick={navigate("/MasterListsPage/PanelCreate")}
                   id="PanelCreate"
                 >
                   <FormattedMessage id="configuration.panel.create" />
@@ -94,6 +97,7 @@ function PanelManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/PanelOrder"
+                  onClick={navigate("/MasterListsPage/PanelOrder")}
                   id="PanelOrder"
                 >
                   <FormattedMessage id="configuration.panel.order" />
@@ -101,6 +105,7 @@ function PanelManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/PanelTestAssign"
+                  onClick={navigate("/MasterListsPage/PanelTestAssign")}
                   id="PanelTestAssign"
                 >
                   <FormattedMessage id="configuration.panel.assign" />

@@ -5005,7 +5005,7 @@
   "record.lifecycle.approvalRequired": "Este expediente tiene resultados clínicos. Otra persona autorizada debe aprobar la supresión antes de ejecutarla.",
   "record.lifecycle.request": "Solicitar supresión",
   "record.lifecycle.requested": "Supresión solicitada; pendiente de aprobación independiente.",
-  "record.lifecycle.success": "Operación completada. La eliminación del paciente puede requerir seguimiento externo.",
+  "record.lifecycle.success": "Operación completada.",
   "record.lifecycle.blocker": "Eliminación impedida por",
   "record.lifecycle.previewUnavailable": "No se pudo cargar el alcance de eliminación. No se eliminó ningún registro. Cierra esta ventana e inténtalo de nuevo.",
   "record.lifecycle.unavailable": "No se pudo completar la operación. Actualiza la vista previa e inténtalo de nuevo.",

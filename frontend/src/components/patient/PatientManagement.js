@@ -1,5 +1,4 @@
 import RecordLifecycleActions from "../recordLifecycle/RecordLifecycleActions";
-import DeletionFollowUp from "../recordLifecycle/DeletionFollowUp";
 import React, { useEffect, useState } from "react";
 import { FormattedMessage, injectIntl } from "react-intl";
 import "../Style.css";
@@ -16,7 +15,6 @@ let breadcrumbs = [
 
 function PatientManagement() {
   const [selectedPatient, setSelectedPatient] = useState({});
-  const [lifecycleRevision, setLifecycleRevision] = useState(0);
   const [searchPatientTab, setSearchPatientTab] = useState({
     kind: "primary",
     active: true,
@@ -69,7 +67,6 @@ function PatientManagement() {
   return (
     <>
       <PageBreadCrumb breadcrumbs={breadcrumbs} />
-      <DeletionFollowUp revision={lifecycleRevision} />
       <Grid fullWidth={true}>
         <Column lg={16} md={8} sm={4}>
           <Section>
@@ -128,7 +125,6 @@ function PatientManagement() {
                   targetType="patient"
                   targetId={selectedPatient?.patientPK}
                   onChanged={({ deleted }) => {
-                    setLifecycleRevision((value) => value + 1);
                     if (deleted) {
                       setSelectedPatient({});
                       handleSearchPatientTab();
@@ -143,6 +139,7 @@ function PatientManagement() {
             searchPatientTab.active && (
               <Column lg={16} md={8} sm={4}>
                 <SearchPatientForm
+                  loadPhoto={false}
                   getSelectedPatient={getSelectedPatient}
                 ></SearchPatientForm>
               </Column>

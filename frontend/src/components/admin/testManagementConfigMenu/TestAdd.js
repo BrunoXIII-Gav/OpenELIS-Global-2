@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import { useContext, useState, useRef } from "react";
 import { Heading, Loading, Grid, Column, Section, Toggle } from "@carbon/react";
 import { postToOpenElisServerJsonResponse } from "../../utils/Utils.js";
@@ -33,6 +34,7 @@ function TestAdd() {
 
   const componentMounted = useRef(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [formRevision, setFormRevision] = useState(0);
 
   const [showGuide, setShowGuide] = useState(false);
 
@@ -48,9 +50,7 @@ function TestAdd() {
         message: "Form submission failed due to missing data.",
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 500);
+      return;
     }
     setIsLoading(true);
     postToOpenElisServerJsonResponse(
@@ -63,7 +63,7 @@ function TestAdd() {
   };
 
   const handelTestAddPostCallback = (res) => {
-    if (res) {
+    if (requestSucceeded(res)) {
       setIsLoading(false);
       addNotification({
         title: intl.formatMessage({
@@ -75,9 +75,7 @@ function TestAdd() {
         kind: NotificationKinds.success,
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      setFormRevision((value) => value + 1);
     } else {
       addNotification({
         kind: NotificationKinds.error,
@@ -85,9 +83,7 @@ function TestAdd() {
         message: intl.formatMessage({ id: "server.error.msg" }),
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      setIsLoading(false);
     }
   };
 
@@ -199,16 +195,9 @@ function TestAdd() {
     },
   ];
 
-  if (isLoading) {
-    return (
-      <>
-        <Loading />
-      </>
-    );
-  }
-
   return (
     <>
+      {isLoading && <Loading />}
       {notificationVisible === true ? <AlertDialog /> : ""}
       <div className="adminPageContent">
         <PageBreadCrumb breadcrumbs={breadcrumbs} />
@@ -236,6 +225,8 @@ function TestAdd() {
           </Grid>
           {showGuide && <CustomShowGuide rows={rows} />}
           <TestStepForm
+            key={formRevision}
+            cancelCall={() => setFormRevision((value) => value + 1)}
             initialData={TestFormData}
             postCall={handleTestAddPostCall}
             mode="add"

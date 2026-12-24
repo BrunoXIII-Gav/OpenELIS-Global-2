@@ -54,11 +54,17 @@ jest.mock(
       onSelectionChange,
       currentTestsVisibleBySampleId,
       onAssociateAlternateTests,
+      onPersistResult,
       sampleItems,
     }) => (
       <>
         <button onClick={() => onAssociateAlternateTests("54")}>
           Asociar permitida
+        </button>
+        <button
+          onClick={() => onPersistResult({ success: true, message: "Saved" })}
+        >
+          Guardar muestra
         </button>
         <output data-testid="samples">{JSON.stringify(sampleItems)}</output>
         <button onClick={() => onSelectionChange(["54"])}>
@@ -182,4 +188,47 @@ test("the alternate order flag is retained while permitted samples can be proces
     JSON.parse(page.getByTestId("processing-visibility").textContent),
   ).toEqual({ 54: true });
   expect(mockSearchResponse.sampleItems[0].alternateOrderFlow).toBe(true);
+});
+
+test("saving a specimen reads fresh results in place without discarding the current page", () => {
+  const page = show();
+  fireEvent.click(page.getByText("Buscar"));
+  const refreshed = {
+    ...mockSearchResponse,
+    sampleItems: [
+      { id: "54", alternateOrderFlow: true, collector: "", lastupdated: "new" },
+    ],
+  };
+  getFromOpenElisServer.mockImplementation((url, callback) => {
+    if (url.includes("sample-management/search?")) callback(refreshed);
+  });
+  fireEvent.click(page.getByText("Guardar muestra"));
+  expect(getFromOpenElisServer).toHaveBeenCalledWith(
+    "/rest/sample-management/search?accessionNumber=LNG81&includeTests=true",
+    expect.any(Function),
+    expect.any(AbortSignal),
+  );
+  expect(JSON.parse(page.getByTestId("samples").textContent)[0]).toMatchObject({
+    id: "54",
+    collector: "",
+    lastupdated: "new",
+  });
+});
+
+test("a late save refresh cannot replace a newer specimen search", () => {
+  const page = show();
+  fireEvent.click(page.getByText("Buscar"));
+  let pending;
+  getFromOpenElisServer.mockImplementation((url, callback) => {
+    if (url.includes("sample-management/search?")) pending = callback;
+  });
+  fireEvent.click(page.getByText("Guardar muestra"));
+  mockSearchResponse = {
+    accessionNumber: "NEW",
+    sampleItems: [{ id: "77", alternateOrderFlow: false }],
+  };
+  fireEvent.click(page.getByText("Buscar"));
+  expect(typeof pending).toBe("function");
+  pending({ accessionNumber: "OLD", sampleItems: [{ id: "54" }] });
+  expect(JSON.parse(page.getByTestId("samples").textContent)[0].id).toBe("77");
 });

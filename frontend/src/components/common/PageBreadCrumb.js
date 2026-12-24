@@ -1,9 +1,11 @@
 import { Breadcrumb, BreadcrumbItem, Column, Grid } from "@carbon/react";
 import React from "react";
+import useInAppNavigation from "./useInAppNavigation";
 import { useIntl } from "react-intl";
 
 const PageBreadCrumb = ({ breadcrumbs }) => {
   const intl = useIntl();
+  const navigate = useInAppNavigation();
 
   return (
     <Grid fullWidth={true}>
@@ -11,7 +13,11 @@ const PageBreadCrumb = ({ breadcrumbs }) => {
         <Breadcrumb>
           {breadcrumbs.map((breadcrumb, index) => {
             return (
-              <BreadcrumbItem key={index} href={breadcrumb.link}>
+              <BreadcrumbItem
+                key={index}
+                href={breadcrumb.link}
+                onClick={navigate(breadcrumb.link)}
+              >
                 {intl.formatMessage({ id: `${breadcrumb.label}` })}
               </BreadcrumbItem>
             );

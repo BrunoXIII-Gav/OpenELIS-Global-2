@@ -1,0 +1,75 @@
+/* Presentation for /login only. Internal layout, branding and actions retain
+ * their current styles and behavior. */
+.oe-login-shell {
+  display: flow-root;
+  background-color: #ffffff;
+}
+
+.oe-layout-content.oe-login-layout {
+  display: flex;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+  background-color: var(--cds-background, #ffffff);
+  min-height: calc(100vh - 3rem);
+  min-height: calc(100dvh - 3rem);
+}
+
+.oe-login-page.loginPageContent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: inherit;
+  padding: var(--cds-spacing-07, 2rem) var(--cds-spacing-05, 1rem);
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.oe-login-page .oe-loginPageCenter {
+  width: 100%;
+  max-width: 26rem;
+  margin: 0 auto;
+}
+
+.oe-login-page .oe-login-brand {
+  margin-bottom: var(--cds-spacing-06, 1.5rem);
+}
+
+.oe-login-page .oe-login-brand picture {
+  display: flex;
+  justify-content: center;
+}
+
+.oe-login-page .oe-login-brand img {
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.oe-login-page .oe-login-notice {
+  margin-top: var(--cds-spacing-05, 1rem);
+}
+
+.oe-login-page .oe-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cds-spacing-05, 1rem);
+}
+
+.oe-login-page .oe-login-actions > .cds--btn {
+  flex: 1 1 11rem;
+  padding-inline-end: var(--cds-spacing-05, 1rem);
+}
+
+.oe-login-page .cds--btn {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oe-login-page #oauth-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cds-spacing-05, 1rem);
+}
