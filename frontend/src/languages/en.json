@@ -4920,7 +4920,7 @@
   "record.lifecycle.approvalRequired": "This record has clinical results. A different authorized person must approve suppression before execution.",
   "record.lifecycle.request": "Request suppression",
   "record.lifecycle.requested": "Suppression requested; waiting for independent approval.",
-  "record.lifecycle.success": "Operation completed. Patient deletion may still require external follow-up.",
+  "record.lifecycle.success": "Operation completed.",
   "record.lifecycle.blocker": "Deletion prevented by",
   "record.lifecycle.previewUnavailable": "The deletion preview could not be loaded. No records were deleted. Close this dialog and try again.",
   "record.lifecycle.unavailable": "The operation could not be completed. Refresh the preview and try again.",

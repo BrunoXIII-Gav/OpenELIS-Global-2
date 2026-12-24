@@ -35,6 +35,7 @@ test("clinical deletion is direct and still requires a reason and explicit confi
             counts: { Patient: 1, Result: 2 },
             blockers: [],
             clinicalData: true,
+            externalTasks: ["FHIR Patient/synthetic-patient"],
             canDelete: true,
             fingerprint: "current",
           },
@@ -51,6 +52,10 @@ test("clinical deletion is direct and still requires a reason and explicit confi
     );
   });
   const submit = screen.getByText("Confirm").closest("button");
+  expect(
+    screen.queryByText(messages["record.lifecycle.externalCopiesReview"]),
+  ).toBeNull();
+  expect(screen.queryByText("FHIR Patient/synthetic-patient")).toBeNull();
   expect(submit.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Reason (required)"), {
     target: { value: "Erroneous registration" },
@@ -66,6 +71,7 @@ test("clinical deletion is direct and still requires a reason and explicit confi
     confirmed: true,
     fingerprint: "current",
   });
+  expect(screen.getByText("Operation completed.")).toBeTruthy();
 });
 test("a failed preview never enables deletion", async () => {
   lifecycleGet.mockImplementation((path) =>

@@ -4824,7 +4824,7 @@
   "record.lifecycle.approvalRequired": "Ce dossier contient des résultats cliniques. Une autre personne autorisée doit approuver sa suppression avant exécution.",
   "record.lifecycle.request": "Demander la suppression",
   "record.lifecycle.requested": "Suppression demandée ; en attente d’une approbation indépendante.",
-  "record.lifecycle.success": "Opération terminée. La suppression du patient peut nécessiter un suivi externe.",
+  "record.lifecycle.success": "Opération terminée.",
   "record.lifecycle.blocker": "Suppression empêchée par",
   "record.lifecycle.previewUnavailable": "Impossible de charger l’aperçu de suppression. Aucun dossier n’a été supprimé. Fermez cette fenêtre et réessayez.",
   "record.lifecycle.unavailable": "L’opération a échoué. Actualisez l’aperçu et réessayez.",

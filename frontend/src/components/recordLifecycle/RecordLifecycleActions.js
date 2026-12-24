@@ -184,9 +184,6 @@ export default function RecordLifecycleActions({
                   : blocker}
               </p>
             ))}
-            {targetType === "patient" && (
-              <p>{t("record.lifecycle.externalCopiesReview")}</p>
-            )}
           </>
         )}
         <TextArea
