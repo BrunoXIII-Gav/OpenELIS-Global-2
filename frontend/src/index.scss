@@ -1,3 +1,9 @@
+// Unquoted Sass keyword: a quoted string produces invalid CSS font-display.
+// Invalid descriptors fall back to auto and can hide labels during font loading.
+@use "@carbon/react/scss/config" with (
+  $font-display: swap
+);
+
 @use "@carbon/react/scss/themes";
 @use "@carbon/react/scss/theme" with (
   $fallback: themes.$g100,
