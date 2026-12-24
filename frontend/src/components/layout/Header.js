@@ -22,6 +22,7 @@ import React, {
 import { FormattedMessage, useIntl } from "react-intl";
 import { useLocation, useHistory } from "react-router-dom";
 import { useMenuAutoExpand } from "./useMenuAutoExpand";
+import useInAppNavigation from "../common/useInAppNavigation";
 import UserSessionDetailsContext from "../../UserSessionDetailsContext";
 import "../Style.css";
 import { ConfigurationContext } from "../layout/Layout";
@@ -89,6 +90,7 @@ function OEHeader({
   const intl = useIntl();
   const location = useLocation();
   const history = useHistory();
+  const navigateInApp = useInAppNavigation();
   const isAdminContext =
     location.pathname.startsWith("/MasterListsPage") ||
     location.pathname.startsWith("/admin");
@@ -780,7 +782,12 @@ function OEHeader({
                 {mode === SIDENAV_MODES.LOCK && <Close size={20} />}
               </button>
             )}
-            <HeaderName href="/" prefix="" style={{ padding: "0px" }}>
+            <HeaderName
+              href="/"
+              onClick={navigateInApp("/")}
+              prefix=""
+              style={{ padding: "0px" }}
+            >
               <span id="header-logo">{logo()}</span>
               <div className="banner">
                 {brandingVisibility.showHeaderBannerText && (

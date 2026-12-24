@@ -1,3 +1,5 @@
+import { Router } from "react-router-dom";
+import { createMemoryHistory } from "history";
 import React from "react";
 import { act, fireEvent, render, wait } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
@@ -24,7 +26,7 @@ const panels = [
   ],
   [
     "dashboard.validation.ready.label",
-    "validation?type=order&accessionNumber=5415.1",
+    "/validation?type=order&accessionNumber=5415.1",
   ],
   ["dashboard.complete.orders.label", null],
   [
@@ -169,17 +171,20 @@ afterAll(() => {
 });
 
 const openPanel = (title) => {
+  const history = createMemoryHistory({ initialEntries: ["/"] });
   const view = render(
-    <IntlProvider locale="en" messages={messages}>
-      <UserSessionDetailsContext.Provider value={{ userSessionDetails: {} }}>
-        <NotificationContext.Provider value={notifications}>
-          <HomeDashBoard />
-        </NotificationContext.Provider>
-      </UserSessionDetailsContext.Provider>
-    </IntlProvider>,
+    <Router history={history}>
+      <IntlProvider locale="en" messages={messages}>
+        <UserSessionDetailsContext.Provider value={{ userSessionDetails: {} }}>
+          <NotificationContext.Provider value={notifications}>
+            <HomeDashBoard />
+          </NotificationContext.Provider>
+        </UserSessionDetailsContext.Provider>
+      </IntlProvider>
+    </Router>,
   );
   fireEvent.click(view.getByText(messages[title]));
-  return view;
+  return { ...view, history };
 };
 
 test.each(panels)(
@@ -275,5 +280,48 @@ test("a pending repeat retains its CUG, result-entry link and copy action", asyn
   fireEvent.click(view.getByRole("button", { name: "Copy CUG 5415.1" }));
   await wait(() =>
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("5415.1"),
+  );
+});
+
+test.each(panels.filter(([, href]) => href))(
+  "%s opens its CUG destination inside React without replacing the document",
+  async (title, href) => {
+    const view = openPanel(title);
+    await wait(() => expect(view.getByText("5415.1")).toBeTruthy());
+    const link = view.getByText("5415.1").closest("a");
+    expect(fireEvent.click(link)).toBe(false);
+    expect(view.history.location.pathname + view.history.location.search).toBe(
+      href,
+    );
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  { ctrlKey: true },
+  { metaKey: true },
+  { shiftKey: true },
+  { button: 1 },
+])("CUG links preserve modified clicks %j", async (options) => {
+  const view = openPanel("dashboard.in.progress.label");
+  await wait(() => expect(view.getByText("5415.1")).toBeTruthy());
+  expect(fireEvent.click(view.getByText("5415.1").closest("a"), options)).toBe(
+    true,
+  );
+  expect(view.history.location.pathname).toBe("/");
+});
+
+test("each sample code retains its own destination and copying does not navigate", async () => {
+  rows[0].cugCode = "5415.1, 5415.2";
+  const view = openPanel("dashboard.awaiting.results.label");
+  await wait(() => expect(view.getByText("5415.2")).toBeTruthy());
+  fireEvent.click(view.getByRole("button", { name: "Copy CUG 5415.2" }));
+  await wait(() =>
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("5415.2"),
+  );
+  expect(view.history.location.pathname).toBe("/");
+  expect(fireEvent.click(view.getByText("5415.2").closest("a"))).toBe(false);
+  expect(view.history.location.pathname + view.history.location.search).toBe(
+    "/result?type=order&doRange=false&accessionNumber=5415.2",
   );
 });
