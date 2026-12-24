@@ -786,7 +786,7 @@ const Validation = (props) => {
     setNotificationVisible(true);
 
     if (status == 200) {
-      window.location.reload();
+      props.onSaved?.();
     }
   };
 

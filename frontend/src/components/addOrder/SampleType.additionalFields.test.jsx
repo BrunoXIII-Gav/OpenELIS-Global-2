@@ -1,3 +1,4 @@
+import AddSample from "./AddSample";
 import React from "react";
 import { fireEvent, render, wait } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
@@ -358,6 +359,7 @@ describe("SampleType additional fields", () => {
         expect(getFromOpenElisServer).toHaveBeenCalledWith(
           "/rest/sample-additional-fields/fixed",
           expect.any(Function),
+          expect.any(AbortSignal),
         ),
       );
       expect(queryByLabelText(messages["sample.cug.label"])).toBeNull();
@@ -393,6 +395,7 @@ describe("SampleType additional fields", () => {
       expect(getFromOpenElisServer).toHaveBeenCalledWith(
         "/rest/user-sample-types",
         expect.any(Function),
+        expect.any(AbortSignal),
       );
     });
 
@@ -404,6 +407,7 @@ describe("SampleType additional fields", () => {
       expect(getFromOpenElisServer).toHaveBeenCalledWith(
         "/rest/sample-type-tests?sampleType=1",
         expect.any(Function),
+        expect.any(AbortSignal),
       );
     });
 
@@ -463,4 +467,85 @@ describe("SampleType additional fields", () => {
       );
     });
   });
+});
+
+test("restored sample keeps its saved unit when shared catalogs are already available", async () => {
+  jest.clearAllMocks();
+  getFromOpenElisServer.mockImplementation((url, callback) =>
+    callback(
+      url.startsWith("/rest/sample-type-tests?")
+        ? { tests: [], panels: [], additionalFields: [] }
+        : [],
+    ),
+  );
+  const view = renderComponent({
+    catalogs: {
+      units: [{ id: "1", value: "mL" }],
+      unitAssignments: { 1: ["1"] },
+      sampleTypes: [{ id: "1", value: "Blood" }],
+      fixedFields: [],
+      referralReasons: [],
+      referralOrganizations: [],
+    },
+    sample: {
+      ...baseSample,
+      sampleTypeId: "1",
+      sampleXML: {
+        collectionDate: "",
+        collectionTime: "",
+        collector: "",
+        quantity: "",
+        uom: "1",
+        additionalFieldValues: {},
+      },
+    },
+  });
+  await wait(() => expect(view.getByTestId("uomId_0").value).toBe("1"));
+});
+
+test("adding sample cards reads shared catalogs once and preserves the existing cards", async () => {
+  jest.clearAllMocks();
+  getFromOpenElisServer.mockImplementation((url, callback) =>
+    callback(
+      url.endsWith("user-sample-types")
+        ? [{ id: "1", value: "Blood" }]
+        : url.endsWith("uoms/assignments")
+          ? {}
+          : [],
+    ),
+  );
+  function Samples() {
+    const [samples, setSamples] = React.useState([
+      { ...baseSample, index: 0, clientKey: "a" },
+      { ...baseSample, index: 1, clientKey: "b" },
+    ]);
+    return (
+      <AddSample
+        samples={samples}
+        setSamples={setSamples}
+        error={null}
+        orderFormValues={{ patientProperties: {} }}
+      />
+    );
+  }
+  const view = render(
+    <IntlProvider locale="en" messages={messages}>
+      <UserSessionDetailsContext.Provider
+        value={userSessionDetailsContextValue}
+      >
+        <ConfigurationContext.Provider value={configurationContextValue}>
+          <NotificationContext.Provider value={notificationContextValue}>
+            <Samples />
+          </NotificationContext.Provider>
+        </ConfigurationContext.Provider>
+      </UserSessionDetailsContext.Provider>
+    </IntlProvider>,
+  );
+  expect(getFromOpenElisServer).toHaveBeenCalledTimes(7);
+  expect(view.container.querySelectorAll(".sampleType")).toHaveLength(2);
+  fireEvent.click(
+    view.getByRole("button", { name: messages["order.sample.add.action"] }),
+  );
+  expect(view.container.querySelectorAll(".sampleType")).toHaveLength(3);
+  expect(getFromOpenElisServer).toHaveBeenCalledTimes(7);
 });

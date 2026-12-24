@@ -1,3 +1,4 @@
+import { useHistory } from "react-router-dom";
 import useCancellationReason from "../recordLifecycle/useCancellationReason";
 import React, { useContext, useEffect, useState, useRef } from "react";
 import {
@@ -35,6 +36,7 @@ let breadcrumbs = [
 ];
 
 const ModifyOrder = () => {
+  const history = useHistory();
   const { requestCancellationReason, cancellationReasonDialog } =
     useCancellationReason();
 
@@ -193,7 +195,7 @@ const ModifyOrder = () => {
         <FormattedMessage id="save.order.success.msg" />,
         NotificationKinds.success,
       );
-      window.location.assign("/SampleEdit");
+      history.push("/SampleEdit");
     } else {
       if (response.status === 413) {
         showAlertMessage(

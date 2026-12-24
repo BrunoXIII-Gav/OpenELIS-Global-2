@@ -1,3 +1,5 @@
+import { Router } from "react-router-dom";
+import { createMemoryHistory } from "history";
 import React from "react";
 import {
   render,
@@ -155,12 +157,14 @@ const form = () => ({
   possibleTests: [],
   sampleTypes: [],
 });
+let navigationHistory;
 let allowed,
   patientAvailable,
   addNotification,
   setNotificationVisible,
   downloadedNames;
 beforeEach(() => {
+  navigationHistory = createMemoryHistory({ initialEntries: ["/ModifyOrder"] });
   jest.clearAllMocks();
   postToOpenElisServerFullResponse.mockReset();
   ModifyOrderEntryValidationSchema.validate.mockResolvedValue({});
@@ -211,25 +215,27 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 const open = (child = <ModifyOrder />) =>
   render(
-    <IntlProvider locale="es" messages={messages}>
-      <ConfigurationContext.Provider
-        value={{
-          configurationProperties: {
-            SHOW_ORDER_PROGRAM_ON_ORDER_ENTRY: "true",
-          },
-        }}
-      >
-        <NotificationContext.Provider
+    <Router history={navigationHistory}>
+      <IntlProvider locale="es" messages={messages}>
+        <ConfigurationContext.Provider
           value={{
-            notificationVisible: false,
-            addNotification,
-            setNotificationVisible,
+            configurationProperties: {
+              SHOW_ORDER_PROGRAM_ON_ORDER_ENTRY: "true",
+            },
           }}
         >
-          {child}
-        </NotificationContext.Provider>
-      </ConfigurationContext.Provider>
-    </IntlProvider>,
+          <NotificationContext.Provider
+            value={{
+              notificationVisible: false,
+              addNotification,
+              setNotificationVisible,
+            }}
+          >
+            {child}
+          </NotificationContext.Provider>
+        </ConfigurationContext.Provider>
+      </IntlProvider>
+    </Router>,
   );
 const orderStep = (page) =>
   fireEvent.click(page.getByText(messages["order.label.add"]));
@@ -437,4 +443,16 @@ test("a result entered after opening the order shows a removal conflict and keep
     ),
   );
   expect(submit.disabled).toBe(false);
+});
+
+test("successful order editing returns to the search through React navigation", async () => {
+  postToOpenElisServerFullResponse.mockImplementation((_url, _body, callback) =>
+    callback({ status: 200 }),
+  );
+  const page = open();
+  orderStep(page);
+  const submit = page.getByText(messages["label.button.submit"]);
+  await wait(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  expect(navigationHistory.location.pathname).toBe("/SampleEdit");
 });

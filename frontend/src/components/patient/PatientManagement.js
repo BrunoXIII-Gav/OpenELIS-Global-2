@@ -143,6 +143,7 @@ function PatientManagement() {
             searchPatientTab.active && (
               <Column lg={16} md={8} sm={4}>
                 <SearchPatientForm
+                  loadPhoto={false}
                   getSelectedPatient={getSelectedPatient}
                 ></SearchPatientForm>
               </Column>

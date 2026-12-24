@@ -1,3 +1,4 @@
+import useLatestRead from "../common/useLatestRead";
 import React, { useContext, useState, useEffect } from "react";
 import { FormattedMessage, injectIntl, useIntl } from "react-intl";
 import "../Style.css";
@@ -37,6 +38,8 @@ import AsyncAvatar from "./photoManagement/photoAvatar/AyncAvatar";
 
 function SearchPatientForm(props) {
   const forOrderEntry = props.forOrderEntry === true;
+  const { read: readSearch } = useLatestRead();
+  const { read: readDetails, cancel: cancelDetails } = useLatestRead();
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
   const { configurationProperties } = useContext(ConfigurationContext);
@@ -170,6 +173,7 @@ function SearchPatientForm(props) {
   };
 
   const handleSubmit = (values) => {
+    cancelDetails();
     setNextPage(null);
     setPreviousPage(null);
     setPagination(false);
@@ -206,18 +210,20 @@ function SearchPatientForm(props) {
     }
     if (forOrderEntry) searchEndPoint += "&forOrderEntry=true";
 
-    getFromOpenElisServer(searchEndPoint, fetchPatientResults);
+    readSearch(searchEndPoint, fetchPatientResults);
     setUrl(searchEndPoint);
   };
 
   const loadNextResultsPage = () => {
     setLoading(true);
-    getFromOpenElisServer(url + "&page=" + nextPage, fetchPatientResults);
+    cancelDetails();
+    readSearch(url + "&page=" + nextPage, fetchPatientResults);
   };
 
   const loadPreviousResultsPage = () => {
     setLoading(true);
-    getFromOpenElisServer(url + "&page=" + previousPage, fetchPatientResults);
+    cancelDetails();
+    readSearch(url + "&page=" + previousPage, fetchPatientResults);
   };
 
   const toggle = () => {
@@ -280,14 +286,15 @@ function SearchPatientForm(props) {
       notifyPatientLoadFailure("patient.details.unavailable");
       return;
     }
-    getFromOpenElisServer(
-      `/rest/patient-photos/${patientDetails.patientPK}/${false}${forOrderEntry ? "?forOrderEntry=true" : ""}`,
-      (response) => {
-        if (response && response.data) {
-          patientDetails.photo = response.data;
-        }
-      },
-    );
+    if (props.loadPhoto !== false)
+      getFromOpenElisServer(
+        `/rest/patient-photos/${patientDetails.patientPK}/${false}${forOrderEntry ? "?forOrderEntry=true" : ""}`,
+        (response) => {
+          if (response && response.data) {
+            patientDetails.photo = response.data;
+          }
+        },
+      );
     props.getSelectedPatient(patientDetails);
   };
 
@@ -333,7 +340,7 @@ function SearchPatientForm(props) {
       "/rest/patient-details?patientID=" +
       patientSelected.patientID +
       (forOrderEntry ? "&forOrderEntry=true" : "");
-    getFromOpenElisServer(searchEndPoint, fetchPatientDetails);
+    readDetails(searchEndPoint, fetchPatientDetails);
   };
 
   const handlePageChange = (pageInfo) => {
@@ -361,7 +368,7 @@ function SearchPatientForm(props) {
     );
     if (patientId) {
       const searchEndPoint = "/rest/patient-details?patientID=" + patientId;
-      getFromOpenElisServer(searchEndPoint, fetchPatientDetails);
+      readDetails(searchEndPoint, fetchPatientDetails);
     }
   }, []);
   return (

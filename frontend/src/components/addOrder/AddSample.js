@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import useOrderEntryCatalogs from "./useOrderEntryCatalogs";
+import React, { useEffect } from "react";
 import { Button, Link, Column, Grid } from "@carbon/react";
 import { Add } from "@carbon/react/icons";
-import { getFromOpenElisServer } from "../utils/Utils";
 import SampleType from "./SampleType";
 import { FormattedMessage } from "react-intl";
 
@@ -21,9 +21,10 @@ const buildEmptySample = (index) => ({
 
 const AddSample = (props) => {
   const { samples, setSamples, error, orderFormValues } = props;
-  const componentMounted = useRef(false);
-
-  const [rejectSampleReasons, setRejectSampleReasons] = useState([]);
+  const catalogs = useOrderEntryCatalogs(true, props.catalogs);
+  const rejectSampleReasons = Array.isArray(catalogs.rejectionReasons)
+    ? catalogs.rejectionReasons
+    : [];
   const patientUpdateStatus = String(
     orderFormValues?.patientProperties?.patientUpdateStatus ||
       orderFormValues?.patientUpdateStatus ||
@@ -124,12 +125,6 @@ const AddSample = (props) => {
     });
   };
 
-  const fetchRejectSampleReasons = (res) => {
-    if (componentMounted.current) {
-      setRejectSampleReasons(Array.isArray(res) ? res : []);
-    }
-  };
-
   const handleRemoveSample = (e, sample) => {
     e.preventDefault();
     let filtered = samples.filter(function (element) {
@@ -140,15 +135,7 @@ const AddSample = (props) => {
   };
 
   useEffect(() => {
-    componentMounted.current = true;
-    getFromOpenElisServer(
-      "/rest/test-rejection-reasons",
-      fetchRejectSampleReasons,
-    );
     window.scrollTo(0, 0);
-    return () => {
-      componentMounted.current = false;
-    };
   }, []);
 
   return (
@@ -173,6 +160,7 @@ const AddSample = (props) => {
                     {<FormattedMessage id="sample.remove.action" />}
                   </Link>
                   <SampleType
+                    catalogs={catalogs}
                     index={i}
                     rejectSampleReasons={rejectSampleReasons}
                     removeSample={removeSample}

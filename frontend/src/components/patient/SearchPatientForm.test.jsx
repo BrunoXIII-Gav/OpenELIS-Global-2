@@ -170,6 +170,7 @@ test("order creation uses the authorized order lookup for search, selection and 
   expect(getFromOpenElisServer).toHaveBeenCalledWith(
     "/rest/patient-details?patientID=17&forOrderEntry=true",
     expect.any(Function),
+    expect.any(AbortSignal),
   );
   expect(getFromOpenElisServer).toHaveBeenCalledWith(
     "/rest/patient-photos/17/false?forOrderEntry=true",
@@ -215,4 +216,48 @@ test("the renamed CUG field keeps the existing search-criterion restriction", ()
   restrictedCriteria = ["lab-number"];
   show();
   expect(screen.queryByLabelText("CUG")).toBeNull();
+});
+
+test("a consumer that owns its photo loading does not request another full photograph", async () => {
+  show({ loadPhoto: false });
+  await search();
+  fireEvent.click(document.getElementById("17"));
+  expect(getSelectedPatient).toHaveBeenCalledWith(detailsResponse);
+  expect(
+    getFromOpenElisServer.mock.calls.some(([url]) =>
+      url.startsWith("/rest/patient-photos/17/false"),
+    ),
+  ).toBe(false);
+});
+
+test("a late patient-details response cannot select the previous patient", async () => {
+  searchResponse = {
+    patientSearchResults: [
+      { ...patient },
+      { ...patient, patientID: "18", firstName: "Bea" },
+    ],
+  };
+  const original = getFromOpenElisServer.getMockImplementation();
+  getFromOpenElisServer.mockImplementation((url, callback, signal) => {
+    if (!url.startsWith("/rest/patient-details?"))
+      original(url, callback, signal);
+  });
+  show({ loadPhoto: false });
+  await search();
+  fireEvent.click(document.getElementById("17"));
+  const old = getFromOpenElisServer.mock.calls
+    .filter(([url]) => url.startsWith("/rest/patient-details?"))
+    .at(-1);
+  fireEvent.click(document.getElementById("18"));
+  const latest = getFromOpenElisServer.mock.calls
+    .filter(([url]) => url.startsWith("/rest/patient-details?"))
+    .at(-1);
+  act(() => latest[1]({ patientPK: "18", firstName: "Bea" }));
+  act(() => old[1]({ patientPK: "17", firstName: "Ana" }));
+  expect(old[2].aborted).toBe(true);
+  expect(getSelectedPatient).toHaveBeenCalledTimes(1);
+  expect(getSelectedPatient).toHaveBeenLastCalledWith({
+    patientPK: "18",
+    firstName: "Bea",
+  });
 });
