@@ -1,3 +1,6 @@
+import useResultSampleLocations, {
+  ResultSampleLocationLoader,
+} from "./useResultSampleLocations";
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import {
   resultConditionContext,
@@ -1054,6 +1057,67 @@ function ResultSearchPage() {
   );
 }
 
+const getSearchByFromLocation = () => {
+  let displayFormType = "";
+  let doRange = "";
+  if (window.location.pathname == "/result") {
+    displayFormType = new URLSearchParams(window.location.search).get("type");
+    doRange = new URLSearchParams(window.location.search).get("doRange");
+  } else if (window.location.pathname == "/LogbookResults") {
+    displayFormType = "unit";
+    doRange = "false";
+  } else if (window.location.pathname == "/PatientResults") {
+    displayFormType = "patient";
+    doRange = "false";
+  } else if (window.location.pathname == "/AccessionResults") {
+    displayFormType = "order";
+    doRange = "false";
+  } else if (window.location.pathname == "/StatusResults") {
+    displayFormType = "date";
+    doRange = "false";
+  } else if (window.location.pathname == "/RangeResults") {
+    displayFormType = "range";
+    doRange = "true";
+  }
+
+  return {
+    type: displayFormType || "",
+    doRange: doRange || false,
+  };
+};
+
+const getInitialResultSearchValues = () => {
+  const params = new URLSearchParams(window.location.search);
+  const filters = [
+    "collectionDate",
+    "recievedDate",
+    "selectedTest",
+    "selectedSampleStatus",
+    "selectedAnalysisStatus",
+  ];
+  if (filters.some((key) => params.get(key))) {
+    return {
+      ...SearchResultFormValues,
+      collectionDate: params.get("collectionDate") || "",
+      recievedDate: params.get("recievedDate") || "",
+      testName: params.get("selectedTest") || "",
+      sampleStatusType: params.get("selectedSampleStatus") || "",
+      analysisStatus: params.get("selectedAnalysisStatus") || "",
+    };
+  }
+  if (params.get("accessionNumber") || params.get("upperAccessionNumber")) {
+    return {
+      ...SearchResultFormValues,
+      accessionNumber: params.get("accessionNumber") || "",
+      endLabNo: params.get("upperAccessionNumber") || "",
+    };
+  }
+  return {
+    ...SearchResultFormValues,
+    unitType: params.get("testSectionId") || "",
+  };
+};
+
 export function SearchResultForm(props) {
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
@@ -1062,7 +1126,7 @@ export function SearchResultForm(props) {
   const [analysisStatusTypes, setAnalysisStatusTypes] = useState([]);
   const [sampleStatusTypes, setSampleStatusTypes] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [searchBy, setSearchBy] = useState({ type: "", doRange: false });
+  const [searchBy] = useState(getSearchByFromLocation);
   const [patient, setPatient] = useState({ patientPK: "" });
   const [testSections, setTestSections] = useState([]);
   const [defaultTestSectionId, setDefaultTestSectionId] = useState("");
@@ -1074,9 +1138,7 @@ export function SearchResultForm(props) {
   const [defaultAnalysisStatusId, setDefaultAnalysisStatusId] = useState("");
   const [defaultAnalysisStatusLabel, setDefaultAnalysisStatusLabel] =
     useState("");
-  const [searchFormValues, setSearchFormValues] = useState(
-    SearchResultFormValues,
-  );
+  const [searchFormValues] = useState(getInitialResultSearchValues);
   const [nextPage, setNextPage] = useState(null);
   const [previousPage, setPreviousPage] = useState(null);
   const [pagination, setPagination] = useState(false);
@@ -1084,6 +1146,22 @@ export function SearchResultForm(props) {
   const [totalApiPages, setTotalApiPages] = useState(null);
   const [url, setUrl] = useState("");
   const componentMounted = useRef(false);
+  const searchRequestRef = useRef(null);
+
+  const loadResults = (endpoint) => {
+    searchRequestRef.current?.abort();
+    const controller = new AbortController();
+    searchRequestRef.current = controller;
+    getFromOpenElisServer(
+      endpoint,
+      (response) => {
+        if (!controller.signal.aborted) setResultsWithId(response);
+      },
+      controller.signal,
+    );
+  };
+
+  useEffect(() => () => searchRequestRef.current?.abort(), []);
 
   const setResultsWithId = (results) => {
     if (results?.testResult) {
@@ -1175,12 +1253,12 @@ export function SearchResultForm(props) {
 
   const loadNextResultsPage = () => {
     setLoading(true);
-    getFromOpenElisServer(url + "&page=" + nextPage, setResultsWithId);
+    loadResults(url + "&page=" + nextPage);
   };
 
   const loadPreviousResultsPage = () => {
     setLoading(true);
-    getFromOpenElisServer(url + "&page=" + previousPage, setResultsWithId);
+    loadResults(url + "&page=" + previousPage);
   };
 
   const getSelectedPatient = (patient) => {
@@ -1192,35 +1270,6 @@ export function SearchResultForm(props) {
   useEffect(() => {
     querySearch(searchFormValues);
   }, [patient]);
-
-  const getSearchByFromLocation = () => {
-    let displayFormType = "";
-    let doRange = "";
-    if (window.location.pathname == "/result") {
-      displayFormType = new URLSearchParams(window.location.search).get("type");
-      doRange = new URLSearchParams(window.location.search).get("doRange");
-    } else if (window.location.pathname == "/LogbookResults") {
-      displayFormType = "unit";
-      doRange = "false";
-    } else if (window.location.pathname == "/PatientResults") {
-      displayFormType = "patient";
-      doRange = "false";
-    } else if (window.location.pathname == "/AccessionResults") {
-      displayFormType = "order";
-      doRange = "false";
-    } else if (window.location.pathname == "/StatusResults") {
-      displayFormType = "date";
-      doRange = "false";
-    } else if (window.location.pathname == "/RangeResults") {
-      displayFormType = "range";
-      doRange = "true";
-    }
-
-    return {
-      type: displayFormType || "",
-      doRange: doRange || false,
-    };
-  };
 
   const querySearch = (values, searchByOverride) => {
     setLoading(true);
@@ -1296,7 +1345,7 @@ export function SearchResultForm(props) {
         break;
     }
 
-    getFromOpenElisServer(searchEndPoint, setResultsWithId);
+    loadResults(searchEndPoint);
   };
 
   const handleSubmit = (values) => {
@@ -1401,76 +1450,10 @@ export function SearchResultForm(props) {
         fetchTestSections(fetchedTestSections);
       },
     );
-    if (testSectionId) {
-      let values = { unitType: testSectionId };
-      querySearch(values);
-    }
-
-    setSearchBy(getSearchByFromLocation());
+    return () => {
+      componentMounted.current = false;
+    };
   }, []);
-
-  useEffect(() => {
-    let accessionNumber = new URLSearchParams(window.location.search).get(
-      "accessionNumber",
-    );
-    let upperAccessionNumber = new URLSearchParams(window.location.search).get(
-      "upperAccessionNumber",
-    );
-    if (accessionNumber) {
-      let searchValues = {
-        ...searchFormValues,
-        accessionNumber: accessionNumber,
-      };
-      setSearchFormValues(searchValues);
-      querySearch(searchValues);
-    }
-    if (accessionNumber || upperAccessionNumber) {
-      let searchValues = {
-        ...searchFormValues,
-        accessionNumber: accessionNumber,
-        endLabNo: upperAccessionNumber,
-      };
-      setSearchFormValues(searchValues);
-      querySearch(searchValues);
-    }
-    let collectionDate = new URLSearchParams(window.location.search).get(
-      "collectionDate",
-    );
-    let recievedDate = new URLSearchParams(window.location.search).get(
-      "recievedDate",
-    );
-    let selectedTest = new URLSearchParams(window.location.search).get(
-      "selectedTest",
-    );
-    let selectedSampleStatus = new URLSearchParams(window.location.search).get(
-      "selectedSampleStatus",
-    );
-    let selectedAnalysisStatus = new URLSearchParams(
-      window.location.search,
-    ).get("selectedAnalysisStatus");
-
-    if (
-      collectionDate ||
-      recievedDate ||
-      selectedTest ||
-      selectedSampleStatus ||
-      selectedAnalysisStatus
-    ) {
-      let searchValues = {
-        ...searchFormValues,
-        collectionDate: collectionDate ? collectionDate : "",
-        recievedDate: recievedDate ? recievedDate : "",
-        testName: selectedTest ? selectedTest : "",
-        sampleStatusType: selectedSampleStatus ? selectedSampleStatus : "",
-        analysisStatus: selectedAnalysisStatus ? selectedAnalysisStatus : "",
-      };
-      setSearchFormValues(searchValues);
-      querySearch(searchValues);
-    }
-    setNextPage(null);
-    setPreviousPage(null);
-    setPagination(false);
-  }, [searchBy]);
 
   return (
     <>
@@ -1831,7 +1814,8 @@ export function SearchResults(props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingDocumentUploads, setPendingDocumentUploads] = useState(0);
   const [fieldConflicts, setFieldConflicts] = useState([]);
-  const [sampleLocations, setSampleLocations] = useState({}); // Track location by analysisId
+  const [sampleLocations, setSampleLocations, fetchSampleLocation] =
+    useResultSampleLocations(props.results?.testResult);
   const [tubeLabelDraftsByRowId, setTubeLabelDraftsByRowId] = useState({});
   const [resultActionPermissions, setResultActionPermissions] = useState({
     enter: false,
@@ -2646,42 +2630,6 @@ export function SearchResults(props) {
     }
   };
 
-  // Fetch location for a SampleItem when analysis row is expanded
-  const fetchSampleLocation = (analysisId, sampleItemId) => {
-    // Skip if already fetched or no sampleItemId
-    if (!sampleItemId || sampleLocations[analysisId]) {
-      return;
-    }
-
-    getFromOpenElisServer(
-      `/rest/storage/sample-items/${encodeURIComponent(sampleItemId)}`,
-      (response) => {
-        if (response) {
-          const locationPath =
-            response.hierarchicalPath || response.location || "";
-          setSampleLocations((prev) => ({
-            ...prev,
-            [analysisId]: {
-              locationPath,
-              sampleItemId: sampleItemId,
-              sampleItemExternalId: response.sampleItemExternalId || null,
-              sampleAccessionNumber: response.sampleAccessionNumber || "",
-            },
-          }));
-        }
-      },
-      (error) => {
-        // SampleItem may not have location assigned yet
-        console.debug("No location found for SampleItem:", sampleItemId);
-        // Store empty location to prevent repeated calls
-        setSampleLocations((prev) => ({
-          ...prev,
-          [analysisId]: { locationPath: "", sampleItemId: sampleItemId },
-        }));
-      },
-    );
-  };
-
   // Handle location assignment
   // Uses SampleItem ID from stored location data or from locationData
   const handleLocationAssignment = async (
@@ -3194,14 +3142,6 @@ export function SearchResults(props) {
     const analysisId = data.id;
     const sampleItemId = data.sampleItemId;
 
-    if (
-      showStorageLocationOnResultEntry &&
-      sampleItemId &&
-      !sampleLocations[analysisId]
-    ) {
-      fetchSampleLocation(analysisId, sampleItemId);
-    }
-
     // Get location path from stored data (keyed by analysisId)
     const locationData = sampleLocations[analysisId];
     const currentLocationPath =
@@ -3213,6 +3153,13 @@ export function SearchResults(props) {
 
     return (
       <>
+        {showStorageLocationOnResultEntry && sampleItemId && (
+          <ResultSampleLocationLoader
+            rowId={analysisId}
+            sampleItemId={sampleItemId}
+            loadLocation={fetchSampleLocation}
+          />
+        )}
         <Grid>
           {showMethodSelector && (
             <Column lg={2}>
