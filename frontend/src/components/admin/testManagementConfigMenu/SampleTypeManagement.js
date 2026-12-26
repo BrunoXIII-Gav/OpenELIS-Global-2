@@ -1,3 +1,4 @@
+import useInAppNavigation from "../../common/useInAppNavigation";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -57,6 +58,7 @@ let breadcrumbs = [
 ];
 
 function TestSectionManagement() {
+  const navigate = useInAppNavigation();
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
 
@@ -87,6 +89,7 @@ function TestSectionManagement() {
               <UnorderedList>
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeCreate"
+                  onClick={navigate("/MasterListsPage/SampleTypeCreate")}
                   id="SampleTypeCreate"
                 >
                   <FormattedMessage id="configuration.sampleType.create" />
@@ -94,6 +97,7 @@ function TestSectionManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeOrder"
+                  onClick={navigate("/MasterListsPage/SampleTypeOrder")}
                   id="SampleTypeOrder"
                 >
                   <FormattedMessage id="configuration.sampleType.order" />
@@ -101,6 +105,7 @@ function TestSectionManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeTestAssign"
+                  onClick={navigate("/MasterListsPage/SampleTypeTestAssign")}
                   id="SampleTypeTestAssign"
                 >
                   <FormattedMessage id="configuration.panel.assign" />
@@ -108,6 +113,9 @@ function TestSectionManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeAdditionalFields"
+                  onClick={navigate(
+                    "/MasterListsPage/SampleTypeAdditionalFields",
+                  )}
                   id="SampleTypeAdditionalFields"
                 >
                   <FormattedMessage id="configuration.sampleType.additional.fields" />
@@ -115,6 +123,7 @@ function TestSectionManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/OrderAdditionalFields"
+                  onClick={navigate("/MasterListsPage/OrderAdditionalFields")}
                   id="OrderAdditionalFields"
                 >
                   <FormattedMessage id="order.additional.fields.menu" />
@@ -122,6 +131,7 @@ function TestSectionManagement() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/PatientAdditionalFields"
+                  onClick={navigate("/MasterListsPage/PatientAdditionalFields")}
                   id="PatientAdditionalFields"
                 >
                   <FormattedMessage

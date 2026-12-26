@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Heading,
@@ -68,6 +69,15 @@ function PanelCreate() {
   const intl = useIntl();
   const [isLoading, setIsLoading] = useState(true);
   const [bothFilled, setBothFilled] = useState(false);
+  const [formRevision, setFormRevision] = useState(0);
+  const resetForm = () => {
+    setBothFilled(false);
+    setFormRevision((value) => value + 1);
+    setIsLoading(true);
+    getFromOpenElisServer("/rest/PanelCreate", (data) => {
+      if (componentMounted.current && data) handlePanelCreateList(data);
+    });
+  };
   const [panelCreateList, setPanelCreateList] = useState({});
 
   const componentMounted = useRef(false);
@@ -101,7 +111,7 @@ function PanelCreate() {
   };
 
   const handlePostPanelCreateListCallBack = (res) => {
-    if (res) {
+    if (requestSucceeded(res)) {
       if (res) {
         setIsLoading(false);
         addNotification({
@@ -113,9 +123,7 @@ function PanelCreate() {
           }),
           kind: NotificationKinds.success,
         });
-        setTimeout(() => {
-          window.location.reload();
-        }, 200);
+        resetForm();
         setNotificationVisible(true);
       }
     } else {
@@ -234,6 +242,7 @@ function PanelCreate() {
           <hr />
           <br />
           <Formik
+            key={formRevision}
             initialValues={{
               englishLangPost: "",
               frenchLangPost: "",
@@ -409,7 +418,7 @@ function PanelCreate() {
                       type="button"
                       kind="tertiary"
                       onClick={() => {
-                        window.location.reload();
+                        resetForm();
                       }}
                     >
                       {bothFilled ? (

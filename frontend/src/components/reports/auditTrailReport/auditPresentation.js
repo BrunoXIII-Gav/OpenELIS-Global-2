@@ -23,7 +23,7 @@ export const auditFieldLabel = (intl, item) => {
     item.fieldLabel !== item.field &&
     !item.fieldLabel.startsWith("fieldValue [")
   ) {
-    return item.fieldLabel;
+    return message(intl, item.fieldLabel, item.fieldLabel);
   }
   return message(
     intl,

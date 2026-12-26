@@ -10,6 +10,8 @@ import {
 } from "../security/sessionRecovery";
 import { emitAccessDeniedEvent } from "../security/accessDenied";
 
+import { lifecycleGet } from "../recordLifecycle/lifecycleApi";
+
 jest.mock("../security/accessDenied", () => ({
   emitAccessDeniedEvent: jest.fn(),
 }));
@@ -68,6 +70,15 @@ describe("Shared API calls with an expired SAML session", () => {
       );
     },
   );
+
+  it("rejects an optional follow-up 403 without denying the authorized Patients page", async () => {
+    global.fetch.mockResolvedValue(response(403));
+    await expect(
+      lifecycleGet("/follow-up", { suppressAccessDeniedDialog: true }),
+    ).rejects.toThrow("record.lifecycle.unavailable");
+    expect(emitAccessDeniedEvent).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
 
   it.each([postToOpenElisServer, postToOpenElisServerJsonResponse])(
     "does not report a successful save or automatically repeat an expired POST",

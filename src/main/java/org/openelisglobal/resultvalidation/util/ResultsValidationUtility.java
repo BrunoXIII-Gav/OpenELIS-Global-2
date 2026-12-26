@@ -291,6 +291,9 @@ public class ResultsValidationUtility {
         Dictionary dictionary;
 
         for (Analysis analysis : filteredAnalysisList) {
+            if (!org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(analysis,
+                    SpringContext.getBean(IStatusService.class)))
+                continue;
             if (alternateOrderFlowService.isAnalysisValidationBlocked(analysis.getId())) {
                 continue;
             }
@@ -642,6 +645,9 @@ public class ResultsValidationUtility {
 
     public final AnalysisItem testResultItemToAnalysisItem(ResultValidationItem testResultItem) {
         AnalysisItem analysisResultItem = new AnalysisItem();
+        analysisResultItem.setSampleItemId(
+                testResultItem.getAnalysis() == null || testResultItem.getAnalysis().getSampleItem() == null ? null
+                        : testResultItem.getAnalysis().getSampleItem().getId());
         String testUnits = getUnitsByTestId(testResultItem.getTestId());
         String testName = testResultItem.getTestName();
         String sortOrder = testResultItem.getTestSortNumber();

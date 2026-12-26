@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
@@ -21,6 +22,7 @@ import org.openelisglobal.analysis.valueholder.Analysis;
 import org.openelisglobal.authorization.service.ModuleAuthorizationService;
 import org.openelisglobal.common.services.IStatusService;
 import org.openelisglobal.common.services.StatusService;
+import org.openelisglobal.sample.bean.SampleTypeAdditionalFieldPayload;
 import org.openelisglobal.sample.service.SampleTypeAdditionalFieldService;
 import org.openelisglobal.sample.valueholder.Sample;
 import org.openelisglobal.sampleitem.dto.SaveSampleManagementChangesResponse;
@@ -41,6 +43,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 public class SampleManagementSaveVersionTest {
     @InjectMocks
     private SampleManagementServiceImpl service;
+    @Mock
+    private org.openelisglobal.sample.service.OrderTestRemovalService orderTestRemovalService;
+    @Mock
+    private org.openelisglobal.sample.service.OrderAuthorizationService orderCancellationAuthorization;
     @Mock
     private SampleItemService sampleItems;
     @Mock
@@ -66,6 +72,7 @@ public class SampleManagementSaveVersionTest {
 
     @Before
     public void setup() {
+        when(orderCancellationAuthorization.canAccessAllTests(anyString(), anyList(), eq("cancel"))).thenReturn(true);
         previousFactory = ReflectionTestUtils.getField(SpringContext.class, "factory");
         AutowireCapableBeanFactory factory = mock(AutowireCapableBeanFactory.class);
         IStatusService statuses = mock(IStatusService.class);
@@ -103,6 +110,7 @@ public class SampleManagementSaveVersionTest {
             merged.setId(incoming.getId());
             merged.setSample(incoming.getSample());
             merged.setTypeOfSample(incoming.getTypeOfSample());
+            merged.setVoided(incoming.isVoided());
             merged.setQuantity(incoming.getQuantity());
             merged.setUnitOfMeasure(incoming.getUnitOfMeasure());
             merged.setCollector(incoming.getCollector());
@@ -146,6 +154,66 @@ public class SampleManagementSaveVersionTest {
     }
 
     @Test
+    public void completingCollectionDoesNotRequireACollector() {
+        original.setCollector(null);
+        original.setCollectorUserId(null);
+        update.setCollector(null);
+        update.setCollectorUserId(null);
+
+        SaveSampleManagementChangesResponse response = service.saveSampleManagementChanges(form, "1");
+
+        assertEquals(1, response.getUpdatedSamplesCount());
+        assertEquals(SampleDataCompletionStatus.COMPLETED, persisted.get().getDataCompletionState());
+        assertNull(persisted.get().getCollector());
+        assertNull(persisted.get().getCollectorUserId());
+    }
+
+    @Test
+    public void clearingTheCollectorDoesNotReturnACompletedSampleToPending() {
+        original.setDataCompletionState(SampleDataCompletionStatus.COMPLETED);
+        update.setCollector(" ");
+        update.setCollectorUserId("");
+
+        service.saveSampleManagementChanges(form, "1");
+
+        assertEquals(SampleDataCompletionStatus.COMPLETED, persisted.get().getDataCompletionState());
+        assertNull(persisted.get().getCollector());
+        assertNull(persisted.get().getCollectorUserId());
+    }
+
+    @Test
+    public void completingWithoutACollectorStillRequiresQuantityAndUnitOfMeasure() {
+        update.setCollector("");
+        update.setCollectorUserId("");
+        update.setQuantity("");
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.PENDING_COMPLETION, persisted.get().getDataCompletionState());
+
+        update.setQuantity("4");
+        update.setUnitOfMeasureId("");
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.PENDING_COMPLETION, persisted.get().getDataCompletionState());
+    }
+
+    @Test
+    public void completingWithoutACollectorStillRequiresConfiguredAdditionalFields() {
+        update.setCollector("");
+        update.setCollectorUserId("");
+        SampleTypeAdditionalFieldPayload field = new SampleTypeAdditionalFieldPayload();
+        field.setFieldKey("tube_volume");
+        field.setRequired(true);
+        when(additionalFields.getFieldsForSampleType("2", false, false)).thenReturn(List.of(field));
+        when(additionalFields.getFieldValuesForSampleItem("2", "54")).thenReturn(Map.of());
+
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.PENDING_COMPLETION, persisted.get().getDataCompletionState());
+
+        when(additionalFields.getFieldValuesForSampleItem("2", "54")).thenReturn(Map.of("tube_volume", "1"));
+        service.saveSampleManagementChanges(form, "1");
+        assertEquals(SampleDataCompletionStatus.COMPLETED, persisted.get().getDataCompletionState());
+    }
+
+    @Test
     public void clearingCollectionDateUsesTheMergedVersionToReturnToPending() {
         original.setDataCompletionState(SampleDataCompletionStatus.COMPLETED);
         update.setCollectionDate("");
@@ -158,6 +226,10 @@ public class SampleManagementSaveVersionTest {
     @Test
     public void removingSampleUsesTheMergedVersionAndStillCancelsItsTests() {
         update.setRemoveSample(true);
+        var patient = new org.openelisglobal.patient.valueholder.Patient();
+        patient.setId("10");
+        when(sampleHumanService.getPatientForSample(any())).thenReturn(patient);
+        form.setCancellationReason("Synthetic cancellation");
         Analysis analysis = new Analysis();
         analysis.setId("9");
         analysis.setStatusId("20");
@@ -166,6 +238,7 @@ public class SampleManagementSaveVersionTest {
         assertEquals(1, response.getUpdatedSamplesCount());
         assertEquals(1, response.getCancelledTestsCount());
         assertEquals("88", persisted.get().getStatusId());
+        assertTrue(persisted.get().isVoided());
         assertEquals("99", analysis.getStatusId());
         verify(analyses).update(analysis);
     }

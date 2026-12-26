@@ -28,6 +28,8 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Autowired
     UserPermissionService userPermissionService;
+    @Autowired
+    LocalAccountStatusService localAccountStatusService;
 
     @Override
     @Transactional(readOnly = true)
@@ -35,7 +37,8 @@ public class CustomUserDetailsService implements UserDetailsService {
         LoginUser user = loginService.getMatch("loginName", loginName).orElseThrow(() -> new UsernameNotFoundException(
                 "Unique Username not found, could be duplicates in database or it doesn't" + " exist"));
 
-        boolean disabled = user.getAccountDisabled().equalsIgnoreCase(IActionConstants.YES);
+        boolean disabled = user.getAccountDisabled().equalsIgnoreCase(IActionConstants.YES)
+                || !localAccountStatusService.isActive(Integer.toString(user.getSystemUserId()));
         boolean locked = user.getAccountLocked().equalsIgnoreCase(IActionConstants.YES);
         boolean credentialsExpired = user.getPasswordExpiredDayNo() <= 0;
         return new org.springframework.security.core.userdetails.User(user.getLoginName(), user.getPassword(),

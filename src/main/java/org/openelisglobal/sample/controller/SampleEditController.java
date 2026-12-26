@@ -91,7 +91,8 @@ public class SampleEditController extends BaseController {
             "existingTests*.sampleItemChanged", "existingTests*.sampleItemId", "existingTests*.analysisId",
             "existingTests*.collectionDate", "existingTests*.collectionTime", "existingTests*.quantity",
             "existingTests*.unitOfMeasureId", "existingTests*.collector", "existingTests*.removeSample",
-            "existingTests*.canceled", "possibleTests*.testId", "possibleTests*.sampleItemId", "possibleTests*.add" };
+            "existingTests*.canceled", "cancellationReason", "possibleTests*.testId", "possibleTests*.sampleItemId",
+            "possibleTests*.add" };
 
     @Autowired
     SampleEditFormValidator formValidator;

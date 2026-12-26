@@ -11,6 +11,24 @@ import org.junit.Test;
 public class StorageEntityTest {
 
     @Test
+    public void storageAuthorIdsPreserveStringAndIntegerAccessors() throws Exception {
+        for (var location : java.util.List.of(new StorageRoom(), new StorageDevice(), new StorageShelf(),
+                new StorageRack(), new StorageBox())) {
+            var integerGetter = location.getClass().getMethod("getSysUserIdValue");
+            var integerSetter = location.getClass().getMethod("setSysUserIdValue", Integer.class);
+            location.setSysUserId("15");
+            assertEquals("15", location.getSysUserId());
+            assertEquals(Integer.valueOf(15), integerGetter.invoke(location));
+            integerSetter.invoke(location, 7);
+            assertEquals("7", location.getSysUserId());
+            location.setSysUserId(null);
+            assertNull(integerGetter.invoke(location));
+            integerSetter.invoke(location, new Object[] { null });
+            assertNull(location.getSysUserId());
+        }
+    }
+
+    @Test
     public void testStorageRoom_PrePersist_GeneratesFhirUuid() {
         // Given: New StorageRoom without fhir_uuid
         StorageRoom room = new StorageRoom();

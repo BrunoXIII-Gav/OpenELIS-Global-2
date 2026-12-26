@@ -59,7 +59,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 @ComponentScan(basePackages = { "org.openelisglobal.spring", "org.openelisglobal.common.services",
-        "org.openelisglobal.common.service", "org.openelisglobal.common.daoimpl",
+        "org.openelisglobal.common.service", "org.openelisglobal.common.daoimpl", "org.openelisglobal.recordlifecycle",
+        "org.openelisglobal.resultlifecycle", "org.openelisglobal.samplelifecycle", "org.openelisglobal.orderlifecycle",
         "org.openelisglobal.common.documentupload", "org.openelisglobal.patient", "org.openelisglobal.patientidentity",
         "org.openelisglobal.gender", "org.openelisglobal.patientidentitytype", "org.openelisglobal.patienttype",
         "org.openelisglobal.address", "org.openelisglobal.dictionary", "org.openelisglobal.person",

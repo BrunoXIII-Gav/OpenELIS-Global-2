@@ -31,6 +31,16 @@ import org.openelisglobal.unitofmeasure.valueholder.UnitOfMeasure;
 
 public class SampleItem extends BaseObject<String> implements NoteObject {
 
+    private String cancellationReason;
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public void setCancellationReason(String value) {
+        cancellationReason = value;
+    }
+
     private static final long serialVersionUID = 1L;
 
     private String id;

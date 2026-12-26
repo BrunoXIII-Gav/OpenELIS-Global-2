@@ -53,8 +53,9 @@ public class StorageShelf extends BaseObject<Integer> {
     @JoinColumn(name = "PARENT_DEVICE_ID", nullable = false)
     private StorageDevice parentDevice;
 
-    @Column(name = "SYS_USER_ID", nullable = false)
-    private Integer sysUserId;
+    // The storage hierarchy migration stores author IDs as VARCHAR(36).
+    @Column(name = "SYS_USER_ID", nullable = false, length = 36)
+    private String sysUserId;
 
     @Override
     public Integer getId() {
@@ -115,21 +116,21 @@ public class StorageShelf extends BaseObject<Integer> {
     }
 
     public Integer getSysUserIdValue() {
-        return sysUserId;
+        return sysUserId != null ? Integer.valueOf(sysUserId) : null;
     }
 
     public void setSysUserIdValue(Integer sysUserId) {
-        this.sysUserId = sysUserId;
+        this.sysUserId = sysUserId != null ? sysUserId.toString() : null;
     }
 
     @Override
     public String getSysUserId() {
-        return sysUserId != null ? sysUserId.toString() : null;
+        return sysUserId;
     }
 
     @Override
     public void setSysUserId(String sysUserId) {
-        this.sysUserId = sysUserId != null ? Integer.parseInt(sysUserId) : null;
+        this.sysUserId = sysUserId;
     }
 
     @PrePersist

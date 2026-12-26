@@ -2,7 +2,6 @@ package org.openelisglobal.patient.controller.rest;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
-import org.openelisglobal.authorization.service.ModuleAuthorizationService;
 import org.openelisglobal.common.rest.BaseRestController;
 import org.openelisglobal.patient.form.PatientHistorySummary;
 import org.openelisglobal.patient.form.ResultDeliveryForm;
@@ -33,9 +32,6 @@ public class PatientHistorySummaryRestController extends BaseRestController {
     private PatientAuthorizationService patientAuthorizationService;
 
     @Autowired
-    private ModuleAuthorizationService moduleAuthorizationService;
-
-    @Autowired
     private PatientValidationHistoryService patientValidationHistoryService;
 
     @GetMapping(value = "patient-history/{patientId}/summary", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -44,14 +40,13 @@ public class PatientHistorySummaryRestController extends BaseRestController {
         if (!patientAuthorizationService.canAccessPatient(getSysUserId(request), patientId, "read")) {
             throw new AccessDeniedException("User does not have Patients module permission: read");
         }
-        PatientHistorySummary summary = patientHistorySummaryService.getSummary(patientId);
-        summary.setRestrictedFieldTagKeys(
-                moduleAuthorizationService.getRestrictedFieldTagKeys(getSysUserId(request), "patients"));
-        summary.setRestrictedFieldGroupKeys(
-                moduleAuthorizationService.getRestrictedFieldGroupKeys(getSysUserId(request), "patients"));
+        PatientHistorySummary summary = patientHistorySummaryService.getSummary(patientId, getSysUserId(request));
         summary.setValidations(patientValidationHistoryService.getRecords(patientId, getSysUserId(request)));
         return summary;
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.openelisglobal.resultlifecycle.service.ResultLifecycleService resultLifecycleService;
 
     @PutMapping(value = "patient-history/{patientId}/validations/{analysisId}/delivery", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
@@ -72,8 +67,15 @@ public class PatientHistorySummaryRestController extends BaseRestController {
     public ResponseEntity<?> createAmendment(HttpServletRequest request, @PathVariable String patientId,
             @PathVariable String analysisId, @RequestBody ResultDeliveryForm form) {
         try {
-            return ResponseEntity.ok(Map.of("analysisId", patientValidationHistoryService.createAmendment(patientId,
-                    analysisId, form == null ? null : form.reason(), getSysUserId(request))));
+            return ResponseEntity
+                    .ok(Map.of("analysisId",
+                            resultLifecycleService
+                                    .correct(patientId, analysisId,
+                                            new org.openelisglobal.resultlifecycle.form.ResultLifecycleAction(
+                                                    form == null ? null : form.reason(), true),
+                                            getSysUserId(request))));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

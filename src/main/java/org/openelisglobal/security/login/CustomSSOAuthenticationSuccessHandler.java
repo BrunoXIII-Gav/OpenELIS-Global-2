@@ -264,12 +264,14 @@ public class CustomSSOAuthenticationSuccessHandler extends SavedRequestAwareAuth
     }
 
     private void setupUserSession(HttpServletRequest request, DefaultSaml2AuthenticatedPrincipal principal) {
+        clearApplicationIdentity(request);
         Collection<? extends GrantedAuthority> authorities = SecurityContextHolder.getContext().getAuthentication()
                 .getAuthorities();
 
         request.getSession().setMaxInactiveInterval(DEFAULT_SESSION_TIMEOUT_IN_MINUTES * 60);
 
         SystemUser systemUser = resolveLocalSystemUser(principal);
+        requireActiveLocalUser(systemUser);
         boolean isAdmin = userPermissionService.hasPermission(systemUser.getId(), SystemPermission.GLOBAL_ADMIN);
         UserSessionData usd = new UserSessionData();
         String loginName = resolveLoginName(principal);
@@ -288,6 +290,7 @@ public class CustomSSOAuthenticationSuccessHandler extends SavedRequestAwareAuth
     }
 
     private void setupUserSession(HttpServletRequest request, DefaultOAuth2User principal) {
+        clearApplicationIdentity(request);
         Collection<? extends GrantedAuthority> authorities = SecurityContextHolder.getContext().getAuthentication()
                 .getAuthorities();
 
@@ -304,6 +307,8 @@ public class CustomSSOAuthenticationSuccessHandler extends SavedRequestAwareAuth
         Optional<SystemUser> user = systemUserService.getMatch("loginName", principal.getName());
         SystemUser systemUser = new SystemUser();
         if (user.isEmpty()) {
+            if (!localAccountStatusService.canProvision(principal.getName()))
+                throw new IllegalStateException("account.inactive");
             systemUser.setFirstName(principal.getName());
             systemUser.setLastName("");
             systemUser.setLoginName(principal.getName());
@@ -318,6 +323,7 @@ public class CustomSSOAuthenticationSuccessHandler extends SavedRequestAwareAuth
         } else {
             systemUser = user.get();
         }
+        requireActiveLocalUser(systemUser);
         usd.setSytemUserId(Integer.parseInt(systemUser.getId()));
         usd.setLoginName(principal.getName());
         // usd.setElisUserName(su.getNameForDisplay());
@@ -333,6 +339,15 @@ public class CustomSSOAuthenticationSuccessHandler extends SavedRequestAwareAuth
             Set<String> permittedPages = getPermittedForms(authorities, systemUser.getId());
             request.getSession().setAttribute(IActionConstants.PERMITTED_ACTIONS_MAP, permittedPages);
             // showAdminMenu |= permittedPages.contains("MasterList");
+        }
+    }
+
+    private void clearApplicationIdentity(HttpServletRequest request) {
+        var session = request.getSession(false);
+        if (session != null) {
+            session.removeAttribute(USER_SESSION_DATA);
+            session.removeAttribute(PERMITTED_ACTIONS_MAP);
+            session.removeAttribute("authorities");
         }
     }
 
@@ -384,6 +399,15 @@ public class CustomSSOAuthenticationSuccessHandler extends SavedRequestAwareAuth
         }
 
         return allPermittedPages;
+    }
+
+    @Autowired
+    private LocalAccountStatusService localAccountStatusService;
+
+    private void requireActiveLocalUser(SystemUser user) {
+        if (!localAccountStatusService.isActive(user.getId())) {
+            throw new IllegalStateException("account.inactive");
+        }
     }
 
     private SystemUser resolveLocalSystemUser(DefaultSaml2AuthenticatedPrincipal principal) {

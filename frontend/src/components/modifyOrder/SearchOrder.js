@@ -1,3 +1,5 @@
+import { useHistory } from "react-router-dom";
+import useLatestRead from "../common/useLatestRead";
 import React, { useState, useEffect, useRef } from "react";
 import SearchPatientForm from "../patient/SearchPatientForm";
 import {
@@ -11,9 +13,10 @@ import {
 } from "@carbon/react";
 import { FormattedMessage, useIntl } from "react-intl";
 import CustomLabNumberInput from "../common/CustomLabNumberInput";
-import { getFromOpenElisServer } from "../utils/Utils";
 
 function SearchOrder() {
+  const history = useHistory();
+  const { read: readOrders, cancel: cancelOrders } = useLatestRead();
   const intl = useIntl();
   const [selectedPatient, setSelectedPatient] = useState({});
   const componentMounted = useRef(false);
@@ -23,6 +26,7 @@ function SearchOrder() {
   const [loadingPatientOrders, setLoadingPatientOrders] = useState(false);
 
   const getSelectedPatient = (patient) => {
+    cancelOrders();
     setSelectedPatient(patient);
     setPatientOrders([]);
     setSelectedAccessionNumber("");
@@ -31,7 +35,7 @@ function SearchOrder() {
   const handleSearch = (e) => {
     e.preventDefault();
     var labNumber = accessionNumber ? accessionNumber.trim() : "";
-    window.location.href = "/ModifyOrder?accessionNumber=" + labNumber;
+    history.push("/ModifyOrder?accessionNumber=" + labNumber);
   };
 
   useEffect(() => {
@@ -47,7 +51,7 @@ function SearchOrder() {
     }
 
     setLoadingPatientOrders(true);
-    getFromOpenElisServer(
+    readOrders(
       "/rest/patient-orders?patientId=" + selectedPatient.patientPK,
       (response) => {
         if (!componentMounted.current) {
@@ -68,11 +72,12 @@ function SearchOrder() {
     if (!selectedAccessionNumber) {
       return;
     }
-    window.location.href =
+    history.push(
       "/ModifyOrder?accessionNumber=" +
-      selectedAccessionNumber +
-      "&patientId=" +
-      selectedPatient.patientPK;
+        selectedAccessionNumber +
+        "&patientId=" +
+        selectedPatient.patientPK,
+    );
   };
 
   return (
@@ -118,6 +123,7 @@ function SearchOrder() {
           </Column>
           <Column lg={16} md={8} sm={4}>
             <SearchPatientForm
+              loadPhoto={false}
               getSelectedPatient={getSelectedPatient}
               hideNationalIdColumn={true}
               disableNationalIdSearch={true}

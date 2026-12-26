@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -70,9 +71,17 @@ function PanelTestAssign() {
 
   const componentMounted = useRef(false);
 
+  const refreshData = () => {
+    setIsLoading(true);
+    setPanelId("");
+    setSelectedPanelIdData({});
+    getFromOpenElisServer("/rest/PanelTestAssign", (res) => {
+      if (componentMounted.current && res) handlePanelTestAssignList(res);
+    });
+  };
+
   const handlePostPanelTestTestAssignListCall = () => {
     if (!panelId || !selectedPanelIdData) {
-      window.location.reload();
       return;
     }
     postToOpenElisServerJsonResponse(
@@ -92,7 +101,7 @@ function PanelTestAssign() {
   };
 
   const handlePostPanelTestTestAssignListCallBack = (res) => {
-    if (res) {
+    if (requestSucceeded(res)) {
       setIsLoading(false);
       addNotification({
         title: intl.formatMessage({
@@ -103,9 +112,7 @@ function PanelTestAssign() {
         }),
         kind: NotificationKinds.success,
       });
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      refreshData();
     } else {
       addNotification({
         kind: NotificationKinds.error,
@@ -113,15 +120,17 @@ function PanelTestAssign() {
         message: intl.formatMessage({ id: "server.error.msg" }),
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
     }
   };
 
   const handleSelectedPanelTestList = (res) => {
     if (!res) {
-      window.location.reload();
+      addNotification({
+        kind: NotificationKinds.error,
+        title: intl.formatMessage({ id: "notification.title" }),
+        message: intl.formatMessage({ id: "server.error.msg" }),
+      });
+      setNotificationVisible(true);
     } else {
       setSelectedPanelIdData(res);
     }
@@ -136,14 +145,17 @@ function PanelTestAssign() {
   };
 
   useEffect(() => {
-    if (componentMounted.current) {
-      if (panelId) {
-        getFromOpenElisServer(
-          `/rest/PanelTestAssign?panelId=${panelId}`,
-          handleSelectedPanelTestList,
-        );
-      }
+    const controller = new AbortController();
+    if (componentMounted.current && panelId) {
+      getFromOpenElisServer(
+        `/rest/PanelTestAssign?panelId=${panelId}`,
+        (res) => {
+          if (!controller.signal.aborted) handleSelectedPanelTestList(res);
+        },
+        controller.signal,
+      );
     }
+    return () => controller.abort();
   }, [panelId]);
 
   useEffect(() => {

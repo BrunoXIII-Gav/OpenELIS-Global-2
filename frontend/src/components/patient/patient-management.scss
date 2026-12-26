@@ -1,0 +1,9 @@
+@use "@carbon/styles/scss/spacing";
+
+.patient-management-action-button.cds--btn {
+  inline-size: spacing.$spacing-13 + spacing.$spacing-06;
+  max-inline-size: 100%;
+  block-size: spacing.$spacing-09;
+  padding-inline: spacing.$spacing-05;
+  white-space: nowrap;
+}

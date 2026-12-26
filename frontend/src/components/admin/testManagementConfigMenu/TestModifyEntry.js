@@ -1,4 +1,11 @@
-import { useContext, useState, useCallback, useEffect, useRef } from "react";
+import {
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+} from "react";
 import {
   Heading,
   Loading,
@@ -53,6 +60,18 @@ function TestModifyEntry() {
   const [selectedTestSection, setSelectedTestSection] = useState("");
 
   const componentMounted = useRef(false);
+  const listRequest = useRef(null);
+  const editInitialData = useMemo(
+    () =>
+      selectedTestIdToEdit
+        ? mapTestCatBeanToFormData(
+            testMonifyList?.testCatBeanList?.find(
+              (test) => test.id === selectedTestIdToEdit,
+            ),
+          )
+        : null,
+    [selectedTestIdToEdit, testMonifyList],
+  );
 
   const handleToggleShowGuide = () => {
     setShowGuide(!showGuide);
@@ -65,36 +84,46 @@ function TestModifyEntry() {
       ? `/rest/TestModifyEntry?${queryParams}`
       : "/rest/TestModifyEntry";
 
-    getFromOpenElisServer(apiUrl, (res) => {
-      if (res?.testCatBeanList) {
-        // Convert to expected format for UI
-        const testListFormat = res.testCatBeanList.map((test) => ({
-          id: test.id,
-          value:
-            test.localization?.english ||
-            test.localization?.french ||
-            "Unknown Test",
-        }));
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    getFromOpenElisServer(
+      apiUrl,
+      (res) => {
+        if (controller.signal.aborted) return;
+        if (res?.testCatBeanList) {
+          // Convert to expected format for UI
+          const testListFormat = res.testCatBeanList.map((test) => ({
+            id: test.id,
+            value:
+              test.localization?.english ||
+              test.localization?.french ||
+              "Unknown Test",
+          }));
 
-        setFilteredTests(testListFormat);
-        setSearchFilteredTests(testListFormat);
-        setTestModifyList(res);
-      } else {
-        // If no filters or no results, handle empty state
-        const emptyList = [];
-        setFilteredTests(emptyList);
-        setSearchFilteredTests(emptyList);
-        if (queryParams) {
-          // Only update test list if we have query params (filtered request)
-          setTestModifyList({ ...res, testCatBeanList: [] });
+          setFilteredTests(testListFormat);
+          setSearchFilteredTests(testListFormat);
+          setTestModifyList(res);
+        } else {
+          // If no filters or no results, handle empty state
+          const emptyList = [];
+          setFilteredTests(emptyList);
+          setSearchFilteredTests(emptyList);
+          if (queryParams) {
+            // Only update test list if we have query params (filtered request)
+            setTestModifyList({ ...res, testCatBeanList: [] });
+          }
         }
-      }
-      setIsLoading(false);
-    });
+        setIsLoading(false);
+      },
+      controller.signal,
+    );
   }, []);
 
   // Handle clearing filters from TestModifyFilters component
   const handleClearFilters = useCallback(() => {
+    listRequest.current?.abort();
+    setIsLoading(false);
     // Clear the test results immediately
     setFilteredTests([]);
     setSearchFilteredTests([]);
@@ -150,6 +179,7 @@ function TestModifyEntry() {
     });
     return () => {
       componentMounted.current = false;
+      listRequest.current?.abort();
     };
   }, []);
 
@@ -161,9 +191,7 @@ function TestModifyEntry() {
         message: "Form submission failed due to missing data.",
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 500);
+      return;
     }
     setIsLoading(true);
     postToOpenElisServerJsonResponse(
@@ -191,9 +219,11 @@ function TestModifyEntry() {
         kind: NotificationKinds.success,
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      setSelectedTestIdToEdit(null);
+      const params = new URLSearchParams();
+      if (selectedSampleType) params.set("sampleType", selectedSampleType);
+      if (selectedTestSection) params.set("testSection", selectedTestSection);
+      handleApiCall(params.toString());
     } else {
       const backendMessage =
         res?.message ||
@@ -207,14 +237,6 @@ function TestModifyEntry() {
       setNotificationVisible(true);
     }
   };
-
-  if (isLoading) {
-    return (
-      <>
-        <Loading />
-      </>
-    );
-  }
 
   const rows = [
     {
@@ -326,6 +348,7 @@ function TestModifyEntry() {
 
   return (
     <>
+      {isLoading && <Loading />}
       {notificationVisible === true ? <AlertDialog /> : ""}
       <div className="adminPageContent">
         <PageBreadCrumb breadcrumbs={breadcrumbs} />
@@ -421,11 +444,7 @@ function TestModifyEntry() {
           {selectedTestIdToEdit ? (
             <>
               <TestStepForm
-                initialData={mapTestCatBeanToFormData(
-                  testMonifyList?.testCatBeanList?.find(
-                    (test) => test.id === selectedTestIdToEdit,
-                  ),
-                )}
+                initialData={editInitialData}
                 postCall={handleTestModifyEntryPostCall}
                 cancelCall={handleCancelEdit}
                 mode="edit"

@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Heading,
@@ -240,6 +241,16 @@ function TestOrderability() {
     }
   }
 
+  const refreshData = () => {
+    setIsLoading(true);
+    getFromOpenElisServer("/rest/TestOrderability", (res) => {
+      if (!res) return;
+      setJsonChangeList({ activateTest: [], deactivateTest: [] });
+      setIsConfirmModalOpen(false);
+      handleTestOrderabilityData(res);
+    });
+  };
+
   function testOrderabilityPostCall() {
     setIsLoading(true);
     postToOpenElisServerJsonResponse(
@@ -255,7 +266,7 @@ function TestOrderability() {
   }
 
   function testOrderabilityPostCallback(res) {
-    if (res) {
+    if (requestSucceeded(res)) {
       setIsLoading(false);
       addNotification({
         title: intl.formatMessage({
@@ -267,9 +278,7 @@ function TestOrderability() {
         kind: NotificationKinds.success,
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      refreshData();
     } else {
       addNotification({
         kind: NotificationKinds.error,
@@ -277,9 +286,6 @@ function TestOrderability() {
         message: intl.formatMessage({ id: "server.error.msg" }),
       });
       setNotificationVisible(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
     }
   }
 
@@ -352,9 +358,7 @@ function TestOrderability() {
                 <FormattedMessage id="label.button.submit" />
               </Button>{" "}
               <Button
-                onClick={() =>
-                  window.location.assign("/MasterListsPage/TestOrderability")
-                }
+                onClick={() => refreshData()}
                 kind="tertiary"
                 type="button"
               >
@@ -434,9 +438,7 @@ function TestOrderability() {
                 <FormattedMessage id="label.button.submit" />
               </Button>{" "}
               <Button
-                onClick={() =>
-                  window.location.assign("/MasterListsPage/TestOrderability")
-                }
+                onClick={() => refreshData()}
                 kind="tertiary"
                 type="button"
               >

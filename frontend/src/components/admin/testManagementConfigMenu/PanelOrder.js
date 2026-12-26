@@ -1,3 +1,4 @@
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -80,12 +81,19 @@ function PanelOrder() {
     }
   };
 
+  const refreshData = () => {
+    setIsLoading(true);
+    getFromOpenElisServer("/rest/PanelOrder", (res) => {
+      if (!componentMounted.current || !res) return;
+      setConfirmSelection(false);
+      setPanelOrderListPost([]);
+      handlePanelOrderList(res);
+    });
+  };
+
   const handlePanelOrderListCall = () => {
     if (!panelOrderListPost) {
-      setIsLoading(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      return;
     }
     postToOpenElisServerJsonResponse(
       "/rest/PanelOrder",
@@ -101,7 +109,7 @@ function PanelOrder() {
   };
 
   const handlePostPanelOrderListCallBack = (res) => {
-    if (res) {
+    if (requestSucceeded(res)) {
       if (res) {
         setIsLoading(false);
         addNotification({
@@ -113,9 +121,7 @@ function PanelOrder() {
           }),
           kind: NotificationKinds.success,
         });
-        setTimeout(() => {
-          window.location.reload();
-        }, 200);
+        refreshData();
         setNotificationVisible(true);
       }
     } else {
@@ -259,7 +265,7 @@ function PanelOrder() {
                 type="button"
                 kind="tertiary"
                 onClick={() => {
-                  window.location.reload();
+                  refreshData();
                 }}
               >
                 {confirmSelection ? (

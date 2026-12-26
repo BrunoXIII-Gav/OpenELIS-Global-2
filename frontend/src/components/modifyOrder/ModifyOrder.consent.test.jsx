@@ -1,3 +1,5 @@
+import { Router } from "react-router-dom";
+import { createMemoryHistory } from "history";
 import React from "react";
 import {
   render,
@@ -105,7 +107,7 @@ const sources = [
     fieldType: "TEXT",
   },
   { id: "tests.selectedNames", format: "tests" },
-  { id: "sample.cug", path: "sampleXML.cug", scope: "samples" },
+  { id: "sample.externalId", path: "sampleXML.externalId", scope: "samples" },
   {
     id: "orderAdditional.guardian",
     path: "sampleOrderItems.additionalFieldValues.guardian",
@@ -141,26 +143,28 @@ const form = () => ({
       sampleItemId: "20",
       testId: "30",
       testName: "83891.01 - Extracción de ADN",
-      cugCode: "5000.2",
+      externalId: "5000.2",
       sampleTypeId: "1",
     },
     {
       sampleItemId: "20",
       testId: "31",
       testName: "81183 - ATXN10 (ataxina 10)",
-      cugCode: "5000.2",
+      externalId: "5000.2",
       sampleTypeId: "1",
     },
   ],
   possibleTests: [],
   sampleTypes: [],
 });
+let navigationHistory;
 let allowed,
   patientAvailable,
   addNotification,
   setNotificationVisible,
   downloadedNames;
 beforeEach(() => {
+  navigationHistory = createMemoryHistory({ initialEntries: ["/ModifyOrder"] });
   jest.clearAllMocks();
   postToOpenElisServerFullResponse.mockReset();
   ModifyOrderEntryValidationSchema.validate.mockResolvedValue({});
@@ -214,26 +218,28 @@ const open = (
   configurationProperties = { ORDER_CONSENT_DOWNLOAD_ENABLED: "true" },
 ) =>
   render(
-    <IntlProvider locale="es" messages={messages}>
-      <ConfigurationContext.Provider
-        value={{
-          configurationProperties: {
-            SHOW_ORDER_PROGRAM_ON_ORDER_ENTRY: "true",
-            ...configurationProperties,
-          },
-        }}
-      >
-        <NotificationContext.Provider
+    <Router history={navigationHistory}>
+      <IntlProvider locale="es" messages={messages}>
+        <ConfigurationContext.Provider
           value={{
-            notificationVisible: false,
-            addNotification,
-            setNotificationVisible,
+            configurationProperties: {
+              SHOW_ORDER_PROGRAM_ON_ORDER_ENTRY: "true",
+              ...configurationProperties,
+            },
           }}
         >
-          {child}
-        </NotificationContext.Provider>
-      </ConfigurationContext.Provider>
-    </IntlProvider>,
+          <NotificationContext.Provider
+            value={{
+              notificationVisible: false,
+              addNotification,
+              setNotificationVisible,
+            }}
+          >
+            {child}
+          </NotificationContext.Provider>
+        </ConfigurationContext.Provider>
+      </IntlProvider>
+    </Router>,
   );
 const orderStep = (page) =>
   fireEvent.click(page.getByText(messages["order.label.add"]));
@@ -245,7 +251,7 @@ const awaitDownload = () =>
     return downloadedNames[0];
   });
 
-test("editing an order downloads its existing CUG, tests, patient, provider and current mapped fields without saving or reserving another CUG", async () => {
+test("editing an order downloads its existing specimen, tests, patient, provider and current mapped fields without saving or reserving another identifier", async () => {
   const page = open();
   orderStep(page);
   fireEvent.change(page.getByLabelText("Nombre del responsable"), {
@@ -394,7 +400,10 @@ test("creating an order continues using its entered patient data without a saved
     nationalId: "11155522",
   };
   const samples = [
-    { tests: [{ name: "Extracción de ADN" }], sampleXML: { cug: "14.1" } },
+    {
+      tests: [{ name: "Extracción de ADN" }],
+      sampleXML: { externalId: "14.1" },
+    },
   ];
   let finish;
   postToOpenElisServerForBlob.mockImplementation((_url, _body, callback) => {
@@ -460,4 +469,16 @@ test("a result entered after opening the order shows a removal conflict and keep
     ),
   );
   expect(submit.disabled).toBe(false);
+});
+
+test("successful order editing returns to the search through React navigation", async () => {
+  postToOpenElisServerFullResponse.mockImplementation((_url, _body, callback) =>
+    callback({ status: 200 }),
+  );
+  const page = open();
+  orderStep(page);
+  const submit = page.getByText(messages["label.button.submit"]);
+  await wait(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  expect(navigationHistory.location.pathname).toBe("/SampleEdit");
 });

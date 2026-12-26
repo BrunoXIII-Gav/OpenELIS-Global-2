@@ -13,6 +13,13 @@ const Index = () => {
   const { notificationVisible } = useContext(NotificationContext);
   const [results, setResults] = useState({ resultList: [] });
   const [params, setParams] = useState("");
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const handleSaved = () => {
+    // Reset validation drafts/gates as a reload did, then reread the active
+    // search/page. The route and its existing access checks remain mounted.
+    setResults({ resultList: [] });
+    setRefreshRevision((revision) => revision + 1);
+  };
   return (
     <>
       <PageBreadCrumb breadcrumbs={breadcrumbs} />
@@ -29,8 +36,17 @@ const Index = () => {
       </Grid>
       <div className="orderLegendBody">
         {notificationVisible === true ? <AlertDialog /> : ""}
-        <SearchForm setParams={setParams} setResults={setResults} />
-        <Validation params={params} results={results} />
+        <SearchForm
+          setParams={setParams}
+          setResults={setResults}
+          refreshRevision={refreshRevision}
+        />
+        <Validation
+          key={refreshRevision}
+          params={params}
+          results={results}
+          onSaved={handleSaved}
+        />
       </div>
     </>
   );

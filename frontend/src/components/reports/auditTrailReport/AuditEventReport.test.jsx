@@ -85,7 +85,7 @@ it("shows separate actors and before/after values for each sample field", () => 
   );
   mount();
   fireEvent.change(screen.getByLabelText("Lab number or sample laboratory number"), {
-    target: { value: "CUG-7" },
+    target: { value: "SPECIMEN-7" },
   });
   fireEvent.click(screen.getByText("Search history"));
   expect(screen.getByText("Ana")).toBeTruthy();
@@ -94,7 +94,7 @@ it("shows separate actors and before/after values for each sample field", () => 
   expect(screen.getByText("Reception")).toBeTruthy();
   expect(screen.getByText("Pending")).toBeTruthy();
   expect(screen.getByText("Received")).toBeTruthy();
-  expect(historyRequests()[0][0]).toContain("accessionNumber=CUG-7");
+  expect(historyRequests()[0][0]).toContain("accessionNumber=SPECIMEN-7");
 });
 
 it("clears previous data and reports a denied or failed request", () => {
@@ -175,7 +175,7 @@ it("shows descriptions and field labels without internal record or field IDs", (
           oldDescriptionFromCurrentCatalog: true,
           newDisplayValue: "Procedure B",
           fieldDefinitionId: "777",
-          recordLabel: "CUG-7",
+          recordLabel: "SPECIMEN-7",
         },
       ],
       total: 1,
@@ -188,7 +188,7 @@ it("shows descriptions and field labels without internal record or field IDs", (
     "current catalog",
   );
   expect(screen.getByText("Procedure B")).toBeTruthy();
-  expect(screen.getByText("Sample: CUG-7")).toBeTruthy();
+  expect(screen.getByText("Sample: SPECIMEN-7")).toBeTruthy();
   expect(screen.queryByText("CODE_A")).toBeNull();
   expect(screen.queryByText("SampleItem / 100")).toBeNull();
   expect(screen.queryByText("Procedure (777)")).toBeNull();
@@ -312,14 +312,14 @@ it("replaces internal record IDs with test selection and retains it when paging"
   });
   fireEvent.click(screen.getByText("García, Ana"));
   fireEvent.change(screen.getByLabelText("Lab number or sample laboratory number"), {
-    target: { value: "CUG-7" },
+    target: { value: "SPECIMEN-7" },
   });
   fireEvent.click(screen.getByText("Search history"));
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
   const parameters = new URLSearchParams(historyRequests()[1][0].split("?")[1]);
   expect(parameters.get("testId")).toBe("9201");
   expect(parameters.get("actorId")).toBe("7");
-  expect(parameters.get("accessionNumber")).toBe("CUG-7");
+  expect(parameters.get("accessionNumber")).toBe("SPECIMEN-7");
   expect(parameters.get("page")).toBe("1");
   expect(parameters.has("entityId")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Clear selected test" }));
@@ -347,4 +347,31 @@ it("retries test loading independently of the user and history requests", () => 
     target: { value: "DMPK" },
   });
   expect(screen.getByText("MAN - Manual DMPK")).toBeTruthy();
+});
+
+it("shows annulment reasons and historical actor/time in the audit table", () => {
+  mockHistory((url, callback) =>
+    callback({
+      items: [
+        {
+          ...event(
+            "annul-1",
+            "Historical operator",
+            "sample.lifecycle.status",
+            "CURRENT",
+            "VOID",
+          ),
+          field: "sampleDisposition",
+          reason: "Wrong specimen collected",
+        },
+      ],
+      total: 1,
+    }),
+  );
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Search history" }));
+  expect(screen.getByRole("columnheader", { name: "Reason" })).toBeTruthy();
+  expect(screen.getByText("Wrong specimen collected")).toBeTruthy();
+  expect(screen.getByText("Historical operator")).toBeTruthy();
+  expect(screen.getByText("Annulled")).toBeTruthy();
 });

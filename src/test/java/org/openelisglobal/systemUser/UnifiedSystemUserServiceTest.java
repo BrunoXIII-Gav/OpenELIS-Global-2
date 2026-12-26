@@ -1,7 +1,6 @@
 package org.openelisglobal.systemUser;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 import org.junit.Before;
@@ -59,25 +58,11 @@ public class UnifiedSystemUserServiceTest extends BaseWebContextSensitiveTest {
          * existing login users and user roles and the system user whose id is used
          */
 
-        unifiedSystemUserService.deleteData(userRoles, systemUsers, loginUsers, "3");
-
-        List<SystemUser> systemUsersd = systemUserService.getAll();
-        systemUsersd.forEach(user -> {
-            System.out.print(user.getLoginName() + " ");
-        });
-
-        assertEquals("John", systemUsersd.get(1).getFirstName());
-        assertEquals("Alice", systemUsersd.get(2).getFirstName());
-        assertEquals("Bob", systemUsersd.get(3).getFirstName());
-
-        // expect no exiting user after method invocation
-        List<UserRole> userRolesd = userRoleService.getAll();
-        assertTrue(userRolesd.size() == 0);
-
-        // expect no login users after delete method invocation
-        List<LoginUser> loginUsersd = loginUserService.getAll();
-        assertTrue(loginUsersd.size() == 0);
-
+        org.junit.Assert.assertThrows(IllegalStateException.class,
+                () -> unifiedSystemUserService.deleteData(userRoles, systemUsers, loginUsers, "3"));
+        assertEquals(systemUsers.size(), systemUserService.getAll().size());
+        assertEquals(userRoles.size(), userRoleService.getAll().size());
+        assertEquals(loginUsers.size(), loginUserService.getAll().size());
     }
 
 }

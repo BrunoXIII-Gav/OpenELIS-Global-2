@@ -61,7 +61,12 @@ const notifyIfAccessDenied = (response, options = {}) => {
 // Compatibility for existing callers: expiry now offers SAML recovery.
 export const redirectToPortalOnSamlExpiry = requestSamlSessionRecovery;
 
-export const getFromOpenElisServer = (endPoint, callback, signal = null) => {
+export const getFromOpenElisServer = (
+  endPoint,
+  callback,
+  signal = null,
+  options = {},
+) => {
   fetchWithSessionRecovery(
     endPoint,
 
@@ -78,7 +83,7 @@ export const getFromOpenElisServer = (endPoint, callback, signal = null) => {
       //     throw "No Login Session";
       // }
       if (!response.ok) {
-        notifyIfAccessDenied(response);
+        notifyIfAccessDenied(response, options);
         callback(undefined);
         return;
       }

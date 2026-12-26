@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect, useRef } from "react";
+import React, { useState, useContext, useEffect, useRef, useMemo } from "react";
 import UserSessionDetailsContext from "../../UserSessionDetailsContext";
 import { ConfigurationContext } from "../layout/Layout";
 import { Route } from "react-router-dom";
@@ -42,6 +42,19 @@ function SecureRoute(props) {
   } = useContext(UserSessionDetailsContext);
 
   const { configurationProperties } = useContext(ConfigurationContext);
+
+  // Bind a grant to this navigation and session, never to a previous page.
+  const authorizationScope = useMemo(
+    () => ({}),
+    [
+      location,
+      userSessionDetails,
+      JSON.stringify(props.role),
+      JSON.stringify(props.labUnitRole),
+      configurationProperties.REQUIRE_LAB_UNIT_AT_LOGIN,
+    ],
+  );
+  const hasCurrentGrant = permissionGranted === authorizationScope;
 
   const showAccessDenied = () => {
     setPermissionGranted(false);
@@ -124,7 +137,7 @@ function SecureRoute(props) {
           return;
         }
 
-        setPermissionGranted(true);
+        setPermissionGranted(authorizationScope);
         setAccessDenied(false);
       } else if ("authenticated" in userSessionDetails) {
         if (!requestSamlSessionRecovery()) {
@@ -137,12 +150,7 @@ function SecureRoute(props) {
     return () => {
       cancelled = true;
     };
-  }, [
-    userSessionDetails,
-    errorLoadingSessionDetails,
-    location.pathname,
-    location.search,
-  ]);
+  }, [authorizationScope, errorLoadingSessionDetails]);
 
   const hasPermission = (userDetails = userSessionDetails) => {
     var hasRole =
@@ -223,7 +231,7 @@ function SecureRoute(props) {
       {!loading && userSessionDetails.authenticated && accessDenied && (
         <AccessDeniedPanel />
       )}
-      {!loading && userSessionDetails.authenticated && permissionGranted && (
+      {!loading && userSessionDetails.authenticated && hasCurrentGrant && (
         <>{!stillThereOpen && <Route {...props} />}</>
       )}
     </>

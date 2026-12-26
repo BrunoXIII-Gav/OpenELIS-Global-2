@@ -9,6 +9,15 @@ import java.util.List;
 import java.util.Map;
 
 public class SaveSampleManagementChangesForm {
+    private String cancellationReason;
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public void setCancellationReason(String value) {
+        cancellationReason = value;
+    }
 
     @Valid
     @NotEmpty(message = "At least one sample update is required")

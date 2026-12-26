@@ -1,3 +1,4 @@
+import useOrderEntryCatalogs from "./useOrderEntryCatalogs";
 import React, { useContext, useEffect, useState, useRef } from "react";
 import { Button, ProgressIndicator, ProgressStep, Stack } from "@carbon/react";
 import PatientInfo from "./PatientInfo";
@@ -69,6 +70,12 @@ const Index = () => {
     "sampleOrderItems.labNo": false,
   });
   const [page, setPage] = useState(firstPageNumber);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const sampleCatalogs = useOrderEntryCatalogs(
+    page === samplePageNumber,
+    undefined,
+    catalogRevision,
+  );
   const [orderFormValues, setOrderFormValues] = useState(
     createSampleOrderFormValues,
   );
@@ -650,6 +657,8 @@ const Index = () => {
     try {
       if (response.status === 200) {
         const saved = await response.json();
+        // The same wizard can start another order from its success screen.
+        setCatalogRevision((revision) => revision + 1);
         setConsentDownloadToken("");
         setAssignedLabNo(
           saved.sampleOrderItems?.labNo ||
@@ -1083,6 +1092,7 @@ const Index = () => {
             )}
             {page === samplePageNumber && (
               <AddSample
+                catalogs={sampleCatalogs}
                 error={elementError}
                 setSamples={setSamples}
                 samples={samples}

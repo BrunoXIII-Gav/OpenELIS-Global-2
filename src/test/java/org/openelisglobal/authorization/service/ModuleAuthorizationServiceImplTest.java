@@ -224,6 +224,39 @@ public class ModuleAuthorizationServiceImplTest {
         verify(userPermissionService, never()).hasPermission("17", SystemPermission.ADMINISTRATION);
     }
 
+    @Test
+    public void sampleAnnulmentDoesNotGrantOrderAnnulmentOrResultAnnulment() {
+        var grant = permission("void", false);
+        var scope = new RoleModulePermissionLabUnitScope();
+        scope.setLabUnitId("56");
+        grant.addLabUnitScope(scope);
+        when(roleModulePermissionService.getByRoleIdsAndModuleKey(List.of(12), "sample-management"))
+                .thenReturn(List.of(grant));
+        when(roleModulePermissionService.getByRoleId(12)).thenReturn(List.of(grant));
+        assertTrue(
+                moduleAuthorizationService.getAuthorization("17", "sample-management", "void").appliesToLabUnit("56"));
+        assertFalse(moduleAuthorizationService.hasPermission("17", "orders", "void"));
+        assertFalse(moduleAuthorizationService.hasPermission("17", "results", "void"));
+    }
+
+    @Test
+    public void orderAnnulmentDoesNotRequireOrGrantSampleAnnulment() {
+        var grant = permission("void", true);
+        grant.setModuleKey("orders");
+        when(roleModulePermissionService.getByRoleIdsAndModuleKey(List.of(12), "orders")).thenReturn(List.of(grant));
+        when(roleModulePermissionService.getByRoleId(12)).thenReturn(List.of(grant));
+        assertTrue(moduleAuthorizationService.hasPermission("17", "orders", "void"));
+        assertFalse(moduleAuthorizationService.hasPermission("17", "sample-management", "void"));
+        assertFalse(moduleAuthorizationService.hasPermission("17", "results", "void"));
+    }
+
+    @Test public void legacyOrderEditingDoesNotGrantEitherCascadeAnnulment() {
+        when(userPermissionService.hasPermission("17",SystemPermission.ORDER_EDIT)).thenReturn(true);
+        assertTrue(moduleAuthorizationService.hasPermission("17","orders","update"));
+        assertFalse(moduleAuthorizationService.hasPermission("17","orders","void"));
+        assertFalse(moduleAuthorizationService.hasPermission("17","sample-management","void"));
+    }
+
     private void assignEmptyCustomRole(String name) {
         Role group = new Role();
         group.setId("84");

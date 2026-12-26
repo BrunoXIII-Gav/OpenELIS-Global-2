@@ -1,4 +1,6 @@
 import PatientRegistrationReadiness from "./PatientRegistrationReadiness";
+import useLatestRead from "../common/useLatestRead";
+import loadAddressHierarchyOptions from "./loadAddressHierarchyOptions";
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import React, { useState, useRef, useEffect, useContext } from "react";
@@ -108,6 +110,23 @@ const PATIENT_FIXED_FIELD_TAGS = {
   additionalInfo: "patient-additional-information",
 };
 function CreatePatientForm(props) {
+  const { read: readPatientPhoto, cancel: cancelPatientPhoto } =
+    useLatestRead();
+  const addressOptionsRequestRef = useRef(null);
+  const loadAddressOptions = (parents) => {
+    addressOptionsRequestRef.current?.();
+    addressOptionsRequestRef.current = loadAddressHierarchyOptions(
+      parents,
+      (nextLevelIndex, children) => {
+        if (componentMounted.current)
+          setAddressHierarchyValues((previous) => ({
+            ...previous,
+            [nextLevelIndex]: children,
+          }));
+      },
+    );
+  };
+  useEffect(() => () => addressOptionsRequestRef.current?.(), []);
   const componentMounted = useRef(false);
   const selectedPatient = props.selectedPatient || {};
   const isOrderEntryPatientStep = props.isOrderEntryPatientStep === true;
@@ -1073,18 +1092,9 @@ function CreatePatientForm(props) {
     setAddressHierarchyValues(clearedValues);
 
     // Fetch children for the selected value
+    addressOptionsRequestRef.current?.();
     if (selectedId && levelIndex < addressHierarchyLevels.length - 1) {
-      getFromOpenElisServer(
-        `/rest/address-hierarchy/children?parentId=${selectedId}`,
-        (children) => {
-          if (componentMounted.current) {
-            setAddressHierarchyValues((prev) => ({
-              ...prev,
-              [levelIndex + 1]: children,
-            }));
-          }
-        },
-      );
+      loadAddressOptions([{ id: selectedId, nextLevelIndex: levelIndex + 1 }]);
     }
   };
 
@@ -1108,32 +1118,13 @@ function CreatePatientForm(props) {
       }
     });
 
-    // Fetch child options for each level to populate the dropdowns
-    const fetchChildrenForLevels = (levelIndex) => {
-      if (levelIndex >= hierarchyLevels.length) return;
-      const level = hierarchyLevels[levelIndex];
-      const nextLevelIndex = levelIndex + 1;
-
-      // Fetch children for next dropdown
-      if (nextLevelIndex < addressHierarchyLevels.length) {
-        getFromOpenElisServer(
-          `/rest/address-hierarchy/children?parentId=${level.id}`,
-          (children) => {
-            if (componentMounted.current && children) {
-              setAddressHierarchyValues((prev) => ({
-                ...prev,
-                [nextLevelIndex]: children,
-              }));
-              // Continue to next level
-              fetchChildrenForLevels(nextLevelIndex);
-            }
-          },
-        );
-      }
-    };
-
-    // Start from the first level to populate all dropdowns
-    fetchChildrenForLevels(0);
+    loadAddressOptions(
+      hierarchyLevels.flatMap((level, levelIndex) =>
+        levelIndex + 1 < addressHierarchyLevels.length
+          ? [{ id: level.id, nextLevelIndex: levelIndex + 1 }]
+          : [],
+      ),
+    );
   };
   const fetchAddressHierarchyLevels = (levels) => {
     if (componentMounted.current && levels && levels.length > 0) {
@@ -1300,6 +1291,8 @@ function CreatePatientForm(props) {
     setHealthDistricts(res);
   }
   useEffect(() => {
+    addressOptionsRequestRef.current?.();
+    cancelPatientPhoto();
     const selectedPatientPk = selectedPatient?.patientPK;
     // Reset address hierarchy initialization when patient changes
     if (
@@ -1374,7 +1367,7 @@ function CreatePatientForm(props) {
       setFormAction("UPDATE");
       // Hidden photo fields do not need a protected photo request.
       if (isPatientFixedFieldVisible("photo"))
-        getFromOpenElisServer(
+        readPatientPhoto(
           `/rest/patient-photos/${patient.patientPK}/${false}${isOrderEntryPatientStep ? "?forOrderEntry=true" : ""}`,
           (response) => {
             if (response && response.data) {
@@ -1612,31 +1605,17 @@ function CreatePatientForm(props) {
       // Mark as initialized for this patient to prevent re-running
       setAddressHierarchyInitialized(patientPK);
 
-      // For each saved level, fetch the children to populate the next dropdown
-      const fetchChildrenForLevel = (levelIndex) => {
-        if (levelIndex >= addressHierarchyLevels.length - 1) {
-          return;
-        }
-        const value = addressHierarchy[`addressHierarchy_${levelIndex}`];
-        if (value) {
-          getFromOpenElisServer(
-            `/rest/address-hierarchy/children?parentId=${value}`,
-            (children) => {
-              if (componentMounted.current && children) {
-                setAddressHierarchyValues((prev) => ({
-                  ...prev,
-                  [levelIndex + 1]: children,
-                }));
-                // Continue to next level after state update
-                setTimeout(() => {
-                  fetchChildrenForLevel(levelIndex + 1);
-                }, 100);
-              }
-            },
-          );
-        }
-      };
-      fetchChildrenForLevel(0);
+      const parents = [];
+      for (
+        let levelIndex = 0;
+        levelIndex < addressHierarchyLevels.length - 1;
+        levelIndex++
+      ) {
+        const id = addressHierarchy[`addressHierarchy_${levelIndex}`];
+        if (!id) break;
+        parents.push({ id, nextLevelIndex: levelIndex + 1 });
+      }
+      loadAddressOptions(parents);
     }
   }, [
     props.selectedPatient?.patientPK,

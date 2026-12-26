@@ -7,10 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.validator.GenericValidator;
 import org.openelisglobal.common.action.IActionConstants;
 import org.openelisglobal.common.controller.BaseMenuController;
-import org.openelisglobal.common.exception.LIMSRuntimeException;
 import org.openelisglobal.common.form.AdminOptionMenuForm;
 import org.openelisglobal.common.services.DisplayListService;
 import org.openelisglobal.common.services.DisplayListService.ListType;
@@ -26,10 +24,10 @@ import org.openelisglobal.systemuser.service.UnifiedSystemUserService;
 import org.openelisglobal.systemuser.service.UserService;
 import org.openelisglobal.systemuser.valueholder.SystemUser;
 import org.openelisglobal.systemuser.valueholder.UnifiedSystemUser;
+import org.openelisglobal.test.service.TestSectionService;
 import org.openelisglobal.userrole.service.UserRoleService;
 import org.openelisglobal.userrole.valueholder.LabUnitRoleMap;
 import org.openelisglobal.userrole.valueholder.UserLabUnitRoles;
-import org.openelisglobal.userrole.valueholder.UserRole;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.Errors;
@@ -50,7 +48,7 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
     private static final String FWD_SUCCESS_DELETE = "User Delete Success";
     private static final String FWD_FAIL_DELETE = "User Delete Fail";
 
-    private static final String[] ALLOWED_FIELDS = new String[] { "selectedIDs*" };
+    private static final String[] ALLOWED_FIELDS = new String[] { "selectedIDs*", "reason" };
 
     @Autowired
     SystemUserService systemUserService;
@@ -61,7 +59,11 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
     @Autowired
     UnifiedSystemUserService unifiedSystemUserService;
     @Autowired
+    private org.openelisglobal.recordlifecycle.service.RecordLifecycleService recordLifecycleService;
+    @Autowired
     private UserService userService;
+    @Autowired
+    private TestSectionService testSectionService;
 
     @InitBinder
     public void initBinder(WebDataBinder binder) {
@@ -75,7 +77,7 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
 
         form.setFormAction("UnifiedSystemUserMenu");
         List<IdValuePair> testSections = DisplayListService.getInstance().getList(ListType.TEST_SECTION_ACTIVE);
-        form.setTestSections(testSections);
+        form.setTestSections(testSectionService.filterUserCreatedTestSections(testSections));
         String forward = performMenuAction(form, request);
         // request.setAttribute(IActionConstants.FORM_NAME, "unifiedSystemUserMenu");
         // request.setAttribute(IActionConstants.MENU_PAGE_INSTRUCTION,
@@ -105,32 +107,27 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
 
         int startingRecNo = this.getCurrentStartingRecNo(request);
 
-        systemUsers = systemUserService.getPage(startingRecNo);
-
-        if (YES.equals(request.getParameter("search"))) {
-            systemUsers = systemUserService.getPagesOfSearchedUsers(startingRecNo,
-                    request.getParameter("searchString"));
-            request.setAttribute(MENU_TOTAL_RECORDS,
-                    String.valueOf(systemUserService.getTotalSearchedUserCount(request.getParameter("searchString"))));
-            request.setAttribute(SEARCHED_STRING, request.getParameter("searchString"));
-        } else {
-            systemUsers = systemUserService.getOrderedPage("loginName", false, startingRecNo);
-            request.setAttribute(MENU_TOTAL_RECORDS, String.valueOf(systemUserService.getCount()));
-        }
+        systemUsers = systemUserService.getAll().stream().filter(user -> request.getParameter("searchString") == null
+                || java.util.stream.Stream.of(user.getLoginName(), user.getFirstName(), user.getLastName())
+                        .anyMatch(value -> value != null && value.toLowerCase(java.util.Locale.ROOT)
+                                .contains(request.getParameter("searchString").toLowerCase(java.util.Locale.ROOT))))
+                .sorted(java.util.Comparator.comparing(SystemUser::getLoginName,
+                        java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .toList();
         List<UnifiedSystemUser> unifiedUsers = getUnifiedUsers(systemUsers);
 
-        if (request.getParameter("filter") != null) {
-            request.setAttribute(PAGE_SIZE, getPageSize());
-            if (request.getParameter("filter").contains("isActive")) {
-                request.setAttribute(IActionConstants.FILTER_CHECK_ACTIVE, "true");
-                unifiedUsers = unifiedUsers.stream().filter(user -> user.getActive().equals("Y"))
-                        .collect(Collectors.toList());
-            }
-            if (request.getParameter("filter").contains("isAdmin")) {
-                request.setAttribute(IActionConstants.FILTER_CHECK_ADMIN, "true");
-                unifiedUsers = filterUnifiedUsersByAdmin(unifiedUsers);
-            }
-        }
+        String status = request.getParameter("status");
+        if (status == null || status.isBlank())
+            status = "active";
+        if (!java.util.Set.of("active", "inactive", "all").contains(status))
+            throw new IllegalArgumentException("record.lifecycle.invalidState");
+        final String selectedStatus = status;
+        unifiedUsers = unifiedUsers.stream()
+                .filter(user -> "all".equals(selectedStatus)
+                        || ("active".equals(selectedStatus) == YES.equalsIgnoreCase(user.getActive())))
+                .collect(Collectors.toList());
+        if (StringUtils.contains(request.getParameter("filter"), "isAdmin"))
+            unifiedUsers = unifiedSystemUserService.filterAdministrators(unifiedUsers);
         if (StringUtils.isNotEmpty(request.getParameter("roleFilter"))) {
             request.setAttribute(IActionConstants.FILTER_ROLE, request.getParameter("roleFilter").toString());
             unifiedUsers = filterUnifiedUsersByLabUnitRole(unifiedUsers, request.getParameter("roleFilter"));
@@ -140,13 +137,11 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
 
         request.setAttribute(MENU_FROM_RECORD, String.valueOf(startingRecNo));
 
-        int numOfRecs = 0;
-        if (unifiedUsers != null) {
-            numOfRecs = Math.min(unifiedUsers.size(), getPageSize());
-            numOfRecs--;
-        }
-        int endingRecNo = startingRecNo + numOfRecs;
+        startingRecNo = unifiedUsers.isEmpty() ? 0 : 1;
+        int endingRecNo = unifiedUsers.size();
+        request.setAttribute(MENU_FROM_RECORD, String.valueOf(startingRecNo));
         request.setAttribute(MENU_TO_RECORD, String.valueOf(endingRecNo));
+        request.setAttribute(MENU_TOTAL_RECORDS, String.valueOf(unifiedUsers.size()));
 
         request.setAttribute(MENU_SEARCH_BY_TABLE_COLUMN, "user.userSearch");
 
@@ -156,21 +151,8 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
 
         form.setToRecordCount(String.valueOf(endingRecNo));
         form.setFromRecordCount(String.valueOf(startingRecNo));
-        form.setTotalRecordCount(String.valueOf(String.valueOf(systemUserService.getCount())));
+        form.setTotalRecordCount(String.valueOf(unifiedUsers.size()));
 
-        return unifiedUsers;
-    }
-
-    private List<UnifiedSystemUser> filterUnifiedUsersByAdmin(List<UnifiedSystemUser> users) {
-        List<UnifiedSystemUser> unifiedUsers = new ArrayList<>();
-        List<LoginUser> loginUsers = loginService.getAll();
-        HashMap<String, LoginUser> loginMap = createLoginMap(loginUsers, true);
-
-        for (UnifiedSystemUser user : users) {
-            if (loginMap.containsKey(user.getLoginName())) {
-                unifiedUsers.add(user);
-            }
-        }
         return unifiedUsers;
     }
 
@@ -202,7 +184,7 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
 
         List<LoginUser> loginUsers = loginService.getAll();
 
-        HashMap<String, LoginUser> loginMap = createLoginMap(loginUsers, false);
+        HashMap<String, LoginUser> loginMap = createLoginMap(loginUsers);
 
         for (SystemUser user : systemUsers) {
             UnifiedSystemUser unifiedUser = createUnifiedSystemUser(loginMap, user);
@@ -233,17 +215,11 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
         return unifiedUser;
     }
 
-    private HashMap<String, LoginUser> createLoginMap(List<LoginUser> loginUsers, Boolean filter) {
+    private HashMap<String, LoginUser> createLoginMap(List<LoginUser> loginUsers) {
         HashMap<String, LoginUser> loginMap = new HashMap<>();
 
         for (LoginUser login : loginUsers) {
-            if (filter) {
-                if (login.getIsAdmin().equals("Y")) {
-                    loginMap.put(login.getLoginName(), login);
-                }
-            } else {
-                loginMap.put(login.getLoginName(), login);
-            }
+            loginMap.put(login.getLoginName(), login);
         }
         return loginMap;
     }
@@ -265,65 +241,12 @@ public class UnifiedSystemUserMenuRestController extends BaseMenuController<Unif
             saveErrors(result);
             return findForward(FWD_FAIL_DELETE);
         }
-        List<String> selectedIDs = form.getSelectedIDs();
-        List<LoginUser> loginUsers = new ArrayList<>();
-        List<SystemUser> systemUsers = new ArrayList<>();
-        List<UserRole> userRoles = new ArrayList<>();
-
-        String sysUserId = getSysUserId(request);
-
-        for (int i = 0; i < selectedIDs.size(); i++) {
-            String systemUserId = UnifiedSystemUser.getSystemUserIDFromCombinedID(selectedIDs.get(i));
-            Integer loginUserId = UnifiedSystemUser.getLoginUserIDFromCombinedID(selectedIDs.get(i));
-
-            LoginUser user = loginService.get(loginUserId);
-            if (loginService.isUserAdmin(user)) {
-                continue;
-            }
-
-            if (!GenericValidator.isBlankOrNull(systemUserId)) {
-                SystemUser systemUser = new SystemUser();
-                systemUser.setId(systemUserId);
-                systemUser.setSysUserId(sysUserId);
-                systemUsers.add(systemUser);
-            }
-
-            if (null != loginUserId) {
-                LoginUser loginUser = new LoginUser();
-                loginUser.setId(loginUserId);
-                loginUser.setSysUserId(sysUserId);
-                loginUsers.add(loginUser);
-            }
+        if (form.getSelectedIDs() == null || form.getSelectedIDs().size() != 1) {
+            throw new IllegalArgumentException("record.lifecycle.selectOne");
         }
-
-        for (SystemUser systemUser : systemUsers) {
-            List<String> roleIds = userRoleService.getRoleIdsForUser(systemUser.getId());
-
-            for (String roleId : roleIds) {
-                UserRole userRole = new UserRole();
-                userRole.setSystemUserId(systemUser.getId());
-                userRole.setRoleId(roleId);
-                userRole.setSysUserId(sysUserId);
-                userRoles.add(userRole);
-            }
-        }
-
-        try {
-            unifiedSystemUserService.deleteData(userRoles, systemUsers, loginUsers, getSysUserId(request));
-        } catch (LIMSRuntimeException e) {
-
-            if (e.getCause() instanceof org.hibernate.StaleObjectStateException) {
-                result.reject("errors.OptimisticLockException", "errors.OptimisticLockException");
-            } else {
-                result.reject("errors.DeleteException", "errors.DeleteException");
-            }
-            // saveErrors(result);
-            return findLocalForward(FWD_FAIL_DELETE);
-
-        }
-
-        // return findForward(FWD_SUCCESS_DELETE, form);
-        return findLocalForward(FWD_SUCCESS_DELETE);
+        String id = UnifiedSystemUser.getSystemUserIDFromCombinedID(form.getSelectedIDs().get(0));
+        recordLifecycleService.deactivate(id, form.getReason(), getSysUserId(request));
+        return FWD_SUCCESS_DELETE;
     }
 
     @Override
