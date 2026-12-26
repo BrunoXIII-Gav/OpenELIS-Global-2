@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.8.xsd">
+<changeSet id="106-controlled-record-lifecycle-ucd" author="openelis">
+<addColumn schemaName="clinlims" tableName="analysis"><column name="cancellation_reason" type="varchar(2000)"/></addColumn>
+<addColumn schemaName="clinlims" tableName="sample_item"><column name="cancellation_reason" type="varchar(2000)"/></addColumn>
+<createTable schemaName="clinlims" tableName="record_deletion_request">
+<column name="id" type="varchar(36)"><constraints primaryKey="true" nullable="false"/></column>
+<column name="target_type" type="varchar(20)"><constraints nullable="false"/></column>
+<column name="target_id" type="varchar(40)"><constraints nullable="false"/></column>
+<column name="reason" type="text"><constraints nullable="false"/></column>
+<column name="requested_by" type="varchar(40)"><constraints nullable="false"/></column>
+<column name="approved_by" type="varchar(40)"><constraints/></column>
+<column name="approval_reason" type="text"><constraints/></column>
+<column name="status" type="varchar(30)"><constraints nullable="false"/></column>
+<column name="manifest" type="text"><constraints nullable="false"/></column>
+<column name="fingerprint" type="varchar(128)"><constraints nullable="false"/></column>
+<column name="external_tasks" type="text"><constraints/></column>
+<column name="external_resolution" type="text"><constraints/></column>
+<column name="created_at" type="timestamp"><constraints nullable="false"/></column>
+<column name="completed_at" type="timestamp"><constraints/></column>
+<column name="last_updated" type="timestamp"><constraints/></column>
+<column name="clinical_data" type="boolean"><constraints nullable="false"/></column>
+</createTable>
+<createIndex schemaName="clinlims" tableName="record_deletion_request" indexName="record_deletion_request_status_idx"><column name="status"/></createIndex>
+<sql splitStatements="false"><![CDATA[
+CREATE FUNCTION clinlims.patient_suppression_allows(entity_name text, entity_id text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,clinlims AS $$
+ SELECT EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+ WHERE r.id=current_setting('openelis.patient_suppression_id',true)
+ AND r.status='EXECUTING' AND r.target_type='patient' AND length(trim(r.reason))>0
+ AND (NOT r.clinical_data OR (r.approved_by IS NOT NULL AND r.approved_by<>r.requested_by AND length(trim(r.approval_reason))>0))
+ AND (r.manifest::jsonb->'Patient') ? r.target_id
+ AND (r.manifest::jsonb->entity_name) ? entity_id);
+$$;
+CREATE FUNCTION clinlims.begin_patient_suppression(operation_id text) RETURNS integer
+LANGUAGE plpgsql SET search_path=pg_catalog,clinlims AS $$
+BEGIN
+ PERFORM 1 FROM clinlims.record_deletion_request WHERE id=operation_id FOR UPDATE;
+ PERFORM set_config('openelis.patient_suppression_id',operation_id,true);
+ IF NOT EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+   WHERE r.id=operation_id AND clinlims.patient_suppression_allows('Patient',r.target_id)) THEN
+  RAISE EXCEPTION 'Approved patient suppression required';
+ END IF;
+ RETURN 1;
+END $$;
+-- Hold a shared user-row lock while a user-authored mutation is audited.
+-- Deletion acquires the exclusive lock before checking history, closing the race
+-- with an action already in progress when an unused account is deleted.
+CREATE FUNCTION clinlims.guard_lifecycle_audit_actor() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE active_state text;
+BEGIN
+ IF NEW.actor_source='USER' AND NEW.actor_id ~ '^[0-9]+$' THEN
+  SELECT u.is_active INTO active_state FROM clinlims.system_user u WHERE u.id::text=NEW.actor_id FOR SHARE;
+  IF active_state='N' OR (active_state IS NULL AND EXISTS(SELECT 1 FROM clinlims.record_deletion_request r
+      WHERE r.target_type='user' AND r.target_id=NEW.actor_id AND r.status='COMPLETED')) THEN
+   RAISE EXCEPTION 'account.inactive';
+  END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER audit_event_lifecycle_actor BEFORE INSERT ON clinlims.audit_event
+ FOR EACH ROW EXECUTE FUNCTION clinlims.guard_lifecycle_audit_actor();
+CREATE OR REPLACE FUNCTION clinlims.protect_audit_event() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' AND (clinlims.patient_suppression_allows(OLD.entity_name,OLD.entity_id)
+   OR clinlims.patient_suppression_allows('Patient',OLD.patient_id)
+   OR clinlims.patient_suppression_allows('Person',OLD.person_id)
+   OR clinlims.patient_suppression_allows('Sample',OLD.sample_id)
+   OR clinlims.patient_suppression_allows('SampleItem',OLD.sample_item_id)
+   OR clinlims.patient_suppression_allows('Analysis',OLD.analysis_id)) THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'Audit events cannot be changed or deleted';
+END $$;
+]]></sql>
+<sql splitStatements="false"><![CDATA[
+   CREATE OR REPLACE FUNCTION clinlims.guard_delivered_analysis() RETURNS trigger
+   LANGUAGE plpgsql SET search_path = pg_catalog, clinlims AS $$
+   DECLARE editable text[] := ARRAY['delivered_date', 'delivered_by', 'delivery_correction_reason',
+     'lastupdated', 'sys_user_id', 'fhir_uuid', 'printed_date', 'corrected'];
+   BEGIN
+    IF OLD.delivered_date IS NULL OR clinlims.delivered_lock_bypassed() OR clinlims.patient_suppression_allows('Analysis',OLD.id::text) THEN
+     RETURN COALESCE(NEW, OLD);
+    END IF;
+    IF TG_OP = 'UPDATE' AND (to_jsonb(OLD) - editable) IS NOT DISTINCT FROM (to_jsonb(NEW) - editable) THEN
+     RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'analysis.delivered.locked' USING ERRCODE = 'P0001',
+     DETAIL = 'Analysis ' || OLD.id || ' was delivered; create an amendment instead';
+   END $$;
+   CREATE OR REPLACE FUNCTION clinlims.guard_delivered_analysis_child() RETURNS trigger
+   LANGUAGE plpgsql SET search_path = pg_catalog, clinlims AS $$
+   DECLARE technical text[] := ARRAY['lastupdated', 'last_updated', 'sys_user_id', 'fhir_uuid'];
+    old_id numeric; new_id numeric;
+   BEGIN
+    IF clinlims.delivered_lock_bypassed() THEN
+     RETURN COALESCE(NEW, OLD);
+    END IF;
+    IF TG_OP = 'UPDATE' AND (to_jsonb(OLD) - technical) IS NOT DISTINCT FROM (to_jsonb(NEW) - technical) THEN
+     RETURN NEW;
+    END IF;
+    IF TG_OP <> 'INSERT' THEN old_id := (to_jsonb(OLD)->>'analysis_id')::numeric; END IF;
+    IF TG_OP <> 'DELETE' THEN new_id := (to_jsonb(NEW)->>'analysis_id')::numeric; END IF;
+    IF EXISTS (SELECT 1 FROM clinlims.analysis a
+               WHERE a.id IN (old_id, new_id) AND a.delivered_date IS NOT NULL AND NOT clinlims.patient_suppression_allows('Analysis',a.id::text)) THEN
+     RAISE EXCEPTION 'analysis.delivered.locked' USING ERRCODE = 'P0001',
+      DETAIL = TG_TABLE_NAME || ' belongs to a delivered analysis; create an amendment instead';
+    END IF;
+    RETURN COALESCE(NEW, OLD);
+   END $$;
+]]></sql>
+<rollback>
+<sql splitStatements="false"><![CDATA[
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM clinlims.record_deletion_request) THEN RAISE EXCEPTION 'Deletion receipts exist; rollback requires an explicit retention migration'; END IF; END $$;
+CREATE OR REPLACE FUNCTION clinlims.protect_audit_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Audit events cannot be changed or deleted'; END $$;
+   CREATE OR REPLACE FUNCTION clinlims.guard_delivered_analysis() RETURNS trigger
+   LANGUAGE plpgsql SET search_path = pg_catalog, clinlims AS $$
+   DECLARE editable text[] := ARRAY['delivered_date', 'delivered_by', 'delivery_correction_reason',
+     'lastupdated', 'sys_user_id', 'fhir_uuid', 'printed_date', 'corrected'];
+   BEGIN
+    IF OLD.delivered_date IS NULL OR clinlims.delivered_lock_bypassed() THEN
+     RETURN COALESCE(NEW, OLD);
+    END IF;
+    IF TG_OP = 'UPDATE' AND (to_jsonb(OLD) - editable) IS NOT DISTINCT FROM (to_jsonb(NEW) - editable) THEN
+     RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'analysis.delivered.locked' USING ERRCODE = 'P0001',
+     DETAIL = 'Analysis ' || OLD.id || ' was delivered; create an amendment instead';
+   END $$;
+   CREATE OR REPLACE FUNCTION clinlims.guard_delivered_analysis_child() RETURNS trigger
+   LANGUAGE plpgsql SET search_path = pg_catalog, clinlims AS $$
+   DECLARE technical text[] := ARRAY['lastupdated', 'last_updated', 'sys_user_id', 'fhir_uuid'];
+    old_id numeric; new_id numeric;
+   BEGIN
+    IF clinlims.delivered_lock_bypassed() THEN
+     RETURN COALESCE(NEW, OLD);
+    END IF;
+    IF TG_OP = 'UPDATE' AND (to_jsonb(OLD) - technical) IS NOT DISTINCT FROM (to_jsonb(NEW) - technical) THEN
+     RETURN NEW;
+    END IF;
+    IF TG_OP <> 'INSERT' THEN old_id := (to_jsonb(OLD)->>'analysis_id')::numeric; END IF;
+    IF TG_OP <> 'DELETE' THEN new_id := (to_jsonb(NEW)->>'analysis_id')::numeric; END IF;
+    IF EXISTS (SELECT 1 FROM clinlims.analysis a
+               WHERE a.id IN (old_id, new_id) AND a.delivered_date IS NOT NULL) THEN
+     RAISE EXCEPTION 'analysis.delivered.locked' USING ERRCODE = 'P0001',
+      DETAIL = TG_TABLE_NAME || ' belongs to a delivered analysis; create an amendment instead';
+    END IF;
+    RETURN COALESCE(NEW, OLD);
+   END $$;
+DROP TRIGGER audit_event_lifecycle_actor ON clinlims.audit_event;
+DROP FUNCTION clinlims.guard_lifecycle_audit_actor();
+DROP FUNCTION clinlims.begin_patient_suppression(text);
+DROP FUNCTION clinlims.patient_suppression_allows(text,text);
+]]></sql>
+<dropTable schemaName="clinlims" tableName="record_deletion_request"/>
+<dropColumn schemaName="clinlims" tableName="analysis" columnName="cancellation_reason"/>
+<dropColumn schemaName="clinlims" tableName="sample_item" columnName="cancellation_reason"/>
+</rollback>
+</changeSet>
+</databaseChangeLog>

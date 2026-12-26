@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useContext } from "react";
+import useLatestRead from "../common/useLatestRead";
+import React, { useState, useEffect, useContext, useRef } from "react";
 import {
   Button,
   Column,
@@ -26,6 +27,18 @@ import { format } from "date-fns";
 import CustomDatePicker from "../common/CustomDatePicker";
 import { ArrowLeft, ArrowRight } from "@carbon/react/icons";
 const SearchForm = (props) => {
+  const { read: readResults } = useLatestRead();
+  const lastEndpoint = useRef("");
+  const loadResults = (endpoint) => {
+    lastEndpoint.current = endpoint;
+    setIsLoading(true);
+    readResults(endpoint, validationResults);
+  };
+  useEffect(() => {
+    if (props.refreshRevision > 0 && lastEndpoint.current) {
+      loadResults(lastEndpoint.current);
+    }
+  }, [props.refreshRevision]);
   const { setNotificationVisible, addNotification } =
     useContext(NotificationContext);
   const intl = useIntl();
@@ -47,6 +60,21 @@ const SearchForm = (props) => {
   const [totalApiPages, setTotalApiPages] = useState(null);
   const [url, setUrl] = useState("");
   const validationResults = (data) => {
+    setIsLoading(false);
+    if (!data || !Array.isArray(data.resultList)) {
+      setSearchResults({ resultList: [] });
+      setPagination(false);
+      addNotification({
+        kind: NotificationKinds.error,
+        title: intl.formatMessage({ id: "notification.title" }),
+        message: intl.formatMessage({ id: "server.error.msg" }),
+      });
+      setNotificationVisible(true);
+      return;
+    }
+    setPagination(false);
+    setNextPage(null);
+    setPreviousPage(null);
     if (data) {
       setSearchResults(data);
       setIsLoading(false);
@@ -142,16 +170,16 @@ const SearchForm = (props) => {
         );
         break;
     }
-    getFromOpenElisServer(searchEndPoint, validationResults);
+    loadResults(searchEndPoint);
   };
   const handleChange = () => {};
   const loadNextResultsPage = () => {
     setIsLoading(true);
-    getFromOpenElisServer(url + "&page=" + nextPage, validationResults);
+    loadResults(url + "&page=" + nextPage);
   };
   const loadPreviousResultsPage = () => {
     setIsLoading(true);
-    getFromOpenElisServer(url + "&page=" + previousPage, validationResults);
+    loadResults(url + "&page=" + previousPage);
   };
   const fetchTestSections = (response) => {
     setTestSections(Array.isArray(response) ? response : []);

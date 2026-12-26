@@ -29,6 +29,7 @@ import org.openelisglobal.common.daoimpl.BaseDAOImpl;
 import org.openelisglobal.common.exception.LIMSRuntimeException;
 import org.openelisglobal.common.log.LogEvent;
 import org.openelisglobal.common.util.ConfigurationProperties;
+import org.openelisglobal.common.util.NumericStringIdQuery;
 import org.openelisglobal.sampleitem.dao.SampleItemDAO;
 import org.openelisglobal.sampleitem.valueholder.SampleItem;
 import org.openelisglobal.sourceofsample.valueholder.SourceOfSample;
@@ -268,6 +269,16 @@ public class SampleItemDAOImpl extends BaseDAOImpl<SampleItem, String> implement
             LogEvent.logError(e);
             throw new LIMSRuntimeException("Error counting sample items by patient id", e);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> findVoidedSampleItemIds(java.util.Collection<String> ids) {
+        if (ids.isEmpty())
+            return List.of();
+        var query = entityManager.createQuery("select i.id from SampleItem i where i.id in (:ids) and i.voided=true",
+                String.class);
+        return NumericStringIdQuery.bindMany(query, "ids", ids).getResultList();
     }
 
     @Override

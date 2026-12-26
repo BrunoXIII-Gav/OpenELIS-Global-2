@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Button,
   Link,
@@ -28,6 +28,18 @@ import {
   putToOpenElisServerFullResponse,
 } from "../../utils/Utils";
 import config from "../../../config.json";
+import useResultLifecycle, {
+  ResultLifecycleRecord,
+} from "../../resultLifecycle/useResultLifecycle";
+import VoidResultDialog from "../../resultLifecycle/VoidResultDialog";
+import useSampleLifecycle, {
+  SampleLifecycleRecord,
+} from "../../resultLifecycle/useSampleLifecycle";
+import SampleVoidDialog from "../../resultLifecycle/SampleVoidDialog";
+import useOrderLifecycle, {
+  OrderLifecycleRecord,
+} from "../../resultLifecycle/useOrderLifecycle";
+import { historyPriority, historyStatus } from "./historyDisplayValues";
 import "./patient-history-summary.scss";
 type PatientHistoryMetrics = {
   totalOrders: number;
@@ -553,6 +565,17 @@ const PatientHistorySummaryPanel: React.FC<{
   const [loadError, setLoadError] = useState(false);
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedTab, setSelectedTab] = useState(0);
+  const [voidTarget, setVoidTarget] = useState<ResultLifecycleRecord | null>(
+    null,
+  );
+  const [resultNotice, setResultNotice] = useState(false);
+  const [sampleVoidTarget, setSampleVoidTarget] =
+    useState<SampleLifecycleRecord | null>(null);
+  const [sampleNotice, setSampleNotice] = useState(false);
+  const [orderVoidTarget, setOrderVoidTarget] =
+    useState<OrderLifecycleRecord | null>(null);
+  const [orderNotice, setOrderNotice] = useState(false);
   const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDraft | null>(
     null,
   );
@@ -663,24 +686,7 @@ const PatientHistorySummaryPanel: React.FC<{
       },
     );
   };
-  const filteredOrders = useMemo(
-    () =>
-      summary.orders.filter((order) =>
-        matchesFilters(
-          filters,
-          [
-            order.accessionNumber,
-            order.clinicalOrderId,
-            order.clientReference,
-            order.requesterName,
-            order.referringSiteName,
-            ...(order.orderFields || []).map((field) => field.value),
-          ],
-          [order.requestDate, order.receivedDate],
-        ),
-      ),
-    [filters, summary.orders],
-  );
+
   const hasRestrictedTag = (tagKey: string) =>
     (summary.restrictedFieldTagKeys || []).includes(tagKey);
   const showOverview = !hasRestrictedTag("patient-history-overview");
@@ -702,21 +708,105 @@ const PatientHistorySummaryPanel: React.FC<{
     "patient-validation-date",
     "patient-history-result-values",
   ].some(hasRestrictedTag);
+
+  const canShowLifecycle =
+    !loading &&
+    !loadError &&
+    !(summary.restrictedFieldGroupKeys || []).some((group) =>
+      ["patient-history", "patient-validations"].includes(group),
+    );
+  const { records: lifecycleRecords, unavailable: lifecycleUnavailable } =
+    useResultLifecycle(
+      patientId,
+      reloadKey,
+      canShowLifecycle && (showResults || showValidations),
+    );
+  const {
+    records: sampleLifecycleRecords,
+    unavailable: sampleLifecycleUnavailable,
+  } = useSampleLifecycle(
+    patientId,
+    reloadKey,
+    canShowLifecycle && showSamples && summary.samples.length > 0,
+  );
+  const {
+    records: orderLifecycleRecords,
+    unavailable: orderLifecycleUnavailable,
+  } = useOrderLifecycle(
+    patientId,
+    reloadKey,
+    canShowLifecycle && showOrders && showSamples && summary.orders.length > 0,
+  );
+  const filteredOrders = useMemo(
+    () =>
+      summary.orders.filter(
+        (order) =>
+          (!summary.samples.some(
+            (item) => item.accessionNumber === order.accessionNumber,
+          ) ||
+            summary.samples.some(
+              (item) =>
+                item.accessionNumber === order.accessionNumber &&
+                !sampleLifecycleRecords[String(item.id)]?.annulled,
+            )) &&
+          matchesFilters(
+            filters,
+            [
+              order.accessionNumber,
+              order.clinicalOrderId,
+              order.clientReference,
+              order.requesterName,
+              order.referringSiteName,
+              order.priority,
+              historyPriority(intl, order.priority),
+              order.status,
+              historyStatus(intl, order.status, "order"),
+              ...(order.orderFields || []).map((field) => field.value),
+            ],
+            [order.requestDate, order.receivedDate],
+          ),
+      ),
+    [filters, summary.orders, summary.samples, sampleLifecycleRecords, intl],
+  );
+
+  const voidAction = useCallback(
+    (analysisId: string) => {
+      const record = lifecycleRecords[String(analysisId)];
+      return record?.canVoid ? (
+        <Button
+          kind="danger--ghost"
+          size="sm"
+          onClick={() => {
+            setResultNotice(false);
+            setVoidTarget(record);
+          }}
+        >
+          {intl.formatMessage({ id: "result.lifecycle.void" })}
+        </Button>
+      ) : null;
+    },
+    [lifecycleRecords, intl],
+  );
+
   const filteredValidations = useMemo(
     () =>
-      (summary.validations || []).filter((row) =>
-        matchesFilters(
-          filters,
-          [
-            row.accessionNumber,
-            row.clinicalOrderId,
-            row.testName,
-            ...(row.validators || []).map((validator) => validator.name),
-          ],
-          [row.validationDate],
-        ),
+      (summary.validations || []).filter(
+        (row) =>
+          (!lifecycleRecords[String(row.analysisId)] ||
+            lifecycleRecords[String(row.analysisId)].disposition ===
+              "CURRENT") &&
+          matchesFilters(
+            filters,
+            [
+              row.accessionNumber,
+              row.clinicalOrderId,
+              row.testName,
+              ...(row.validators || []).map((validator) => validator.name),
+            ],
+            [row.validationDate],
+          ),
       ),
-    [filters, summary.validations],
+    [filters, summary.validations, lifecycleRecords],
   );
   const validationColumns = useMemo<Column<PatientValidation>[]>(
     () => [
@@ -839,6 +929,17 @@ const PatientHistorySummaryPanel: React.FC<{
             },
           ]
         : []),
+      ...((summary.validations || []).some(
+        (row) => lifecycleRecords[String(row.analysisId)]?.canVoid,
+      )
+        ? [
+            {
+              key: "resultActions",
+              header: intl.formatMessage({ id: "result.lifecycle.actions" }),
+              render: (row: PatientValidation) => voidAction(row.analysisId),
+            },
+          ]
+        : []),
       ...(showValidationReport
         ? [
             {
@@ -864,30 +965,42 @@ const PatientHistorySummaryPanel: React.FC<{
           ]
         : []),
     ],
-    [intl, patientId, summary.restrictedFieldTagKeys, showValidationReport],
+    [
+      intl,
+      patientId,
+      summary.restrictedFieldTagKeys,
+      summary.validations,
+      showValidationReport,
+      lifecycleRecords,
+      voidAction,
+    ],
   );
   const filteredSamples = useMemo(
     () =>
-      summary.samples.filter((sample) =>
-        matchesFilters(
-          filters,
-          [
-            sample.accessionNumber,
-            sample.clinicalOrderId,
-            sample.sampleItemExternalId,
-            sample.sampleType,
-            sample.status,
-          ],
-          [sample.collectionDate],
-        ),
+      summary.samples.filter(
+        (sample) =>
+          !sampleLifecycleRecords[String(sample.id)]?.annulled &&
+          matchesFilters(
+            filters,
+            [
+              sample.accessionNumber,
+              sample.clinicalOrderId,
+              sample.sampleItemExternalId,
+              sample.sampleType,
+              sample.status,
+              historyStatus(intl, sample.status, "sample"),
+            ],
+            [sample.collectionDate],
+          ),
       ),
-    [filters, summary.samples],
+    [filters, summary.samples, sampleLifecycleRecords, intl],
   );
   const filteredStoredSamples = useMemo(
     () =>
       summary.samples.filter(
         (sample) =>
           sample.stored &&
+          !sampleLifecycleRecords[String(sample.id)]?.annulled &&
           matchesFilters(
             filters,
             [
@@ -902,27 +1015,32 @@ const PatientHistorySummaryPanel: React.FC<{
             [sample.storageAssignedDate || sample.collectionDate],
           ),
       ),
-    [filters, summary.samples],
+    [filters, summary.samples, sampleLifecycleRecords, intl],
   );
   const filteredResults = useMemo(
     () =>
-      summary.results.filter((result) =>
-        matchesFilters(
-          filters,
-          [
-            result.accessionNumber,
-            result.clinicalOrderId,
-            result.sampleType,
-            result.sampleStatus,
-            result.testName,
-            result.testStatus,
-            result.resultValue,
-            ...(result.resultValues || []).map((field) => field.value),
-          ],
-          [result.resultDate || result.collectionDate],
-        ),
+      summary.results.filter(
+        (result) =>
+          (!lifecycleRecords[String(result.id)] ||
+            lifecycleRecords[String(result.id)].disposition === "CURRENT") &&
+          matchesFilters(
+            filters,
+            [
+              result.accessionNumber,
+              result.clinicalOrderId,
+              result.sampleType,
+              result.sampleStatus,
+              historyStatus(intl, result.sampleStatus, "sample"),
+              result.testName,
+              result.testStatus,
+              historyStatus(intl, result.testStatus, "result"),
+              result.resultValue,
+              ...(result.resultValues || []).map((field) => field.value),
+            ],
+            [result.resultDate || result.collectionDate],
+          ),
       ),
-    [filters, summary.results],
+    [filters, summary.results, lifecycleRecords, intl],
   );
   const filteredMetrics = useMemo(
     () => ({
@@ -1011,10 +1129,8 @@ const PatientHistorySummaryPanel: React.FC<{
       },
       {
         key: "priority",
-        header: intl.formatMessage({
-          id: "patientHistory.table.priority",
-        }),
-        render: (row) => row.priority || "-",
+        header: intl.formatMessage({ id: "patientHistory.table.priority" }),
+        render: (row) => historyPriority(intl, row.priority),
       },
       {
         key: "receivedDate",
@@ -1025,10 +1141,8 @@ const PatientHistorySummaryPanel: React.FC<{
       },
       {
         key: "status",
-        header: intl.formatMessage({
-          id: "patientHistory.table.status",
-        }),
-        render: (row) => row.status || "-",
+        header: intl.formatMessage({ id: "patientHistory.table.status" }),
+        render: (row) => historyStatus(intl, row.status, "order"),
       },
       {
         key: "requesterName",
@@ -1037,8 +1151,31 @@ const PatientHistorySummaryPanel: React.FC<{
         }),
         render: (row) => row.requesterName || "-",
       },
+      ...(Object.values(orderLifecycleRecords).some((record) => record.canVoid)
+        ? [
+            {
+              key: "orderActions",
+              header: intl.formatMessage({ id: "result.lifecycle.actions" }),
+              render: (row: PatientHistoryOrder) =>
+                orderLifecycleRecords[String(row.id)]?.canVoid ? (
+                  <Button
+                    kind="danger--ghost"
+                    size="sm"
+                    onClick={() => {
+                      setOrderNotice(false);
+                      setSampleNotice(false);
+                      setResultNotice(false);
+                      setOrderVoidTarget(orderLifecycleRecords[String(row.id)]);
+                    }}
+                  >
+                    {intl.formatMessage({ id: "order.lifecycle.void" })}
+                  </Button>
+                ) : null,
+            },
+          ]
+        : []),
     ],
-    [intl],
+    [intl, orderLifecycleRecords],
   );
   const sampleColumns = useMemo<Column<PatientHistorySample>[]>(
     () => [
@@ -1065,10 +1202,15 @@ const PatientHistorySummaryPanel: React.FC<{
       },
       {
         key: "status",
-        header: intl.formatMessage({
-          id: "patientHistory.table.status",
-        }),
-        render: (row) => row.status || "-",
+        header: intl.formatMessage({ id: "patientHistory.table.status" }),
+        render: (row) =>
+          sampleLifecycleRecords[String(row.id)]?.annulled ? (
+            <Tag type="red" size="sm">
+              {intl.formatMessage({ id: "sample.lifecycle.annulled" })}
+            </Tag>
+          ) : (
+            historyStatus(intl, row.status, "sample")
+          ),
       },
       {
         key: "totalTests",
@@ -1077,8 +1219,32 @@ const PatientHistorySummaryPanel: React.FC<{
         }),
         render: (row) => String(row.totalTests ?? 0),
       },
+      ...(Object.values(sampleLifecycleRecords).some((record) => record.canVoid)
+        ? [
+            {
+              key: "sampleActions",
+              header: intl.formatMessage({ id: "result.lifecycle.actions" }),
+              render: (row: PatientHistorySample) => {
+                const record = sampleLifecycleRecords[String(row.id)];
+                return record?.canVoid ? (
+                  <Button
+                    kind="danger--ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSampleNotice(false);
+                      setResultNotice(false);
+                      setSampleVoidTarget(record);
+                    }}
+                  >
+                    {intl.formatMessage({ id: "sample.lifecycle.void" })}
+                  </Button>
+                ) : null;
+              },
+            },
+          ]
+        : []),
     ],
-    [intl],
+    [intl, sampleLifecycleRecords],
   );
   const resultColumns = useMemo<Column<PatientHistoryResult>[]>(
     () => [
@@ -1098,10 +1264,22 @@ const PatientHistorySummaryPanel: React.FC<{
       },
       {
         key: "testStatus",
-        header: intl.formatMessage({
-          id: "patientHistory.table.resultStatus",
-        }),
-        render: (row) => row.testStatus || "-",
+        header: intl.formatMessage({ id: "patientHistory.table.resultStatus" }),
+        render: (row) => {
+          const record = lifecycleRecords[String(row.id)];
+          return record && record.disposition !== "CURRENT" ? (
+            <Tag
+              type={record.disposition === "VOID" ? "red" : "gray"}
+              size="sm"
+            >
+              {intl.formatMessage({
+                id: `result.lifecycle.${record.disposition}`,
+              })}
+            </Tag>
+          ) : (
+            historyStatus(intl, row.testStatus, "result")
+          );
+        },
       },
       {
         key: "resultDate",
@@ -1110,8 +1288,17 @@ const PatientHistorySummaryPanel: React.FC<{
         }),
         render: (row) => row.resultDate || row.collectionDate || "-",
       },
+      ...(Object.values(lifecycleRecords).some((record) => record.canVoid)
+        ? [
+            {
+              key: "resultActions",
+              header: intl.formatMessage({ id: "result.lifecycle.actions" }),
+              render: (row: PatientHistoryResult) => voidAction(row.id),
+            },
+          ]
+        : []),
     ],
-    [intl],
+    [intl, lifecycleRecords, voidAction],
   );
   const storageColumns = useMemo<Column<PatientHistorySample>[]>(
     () => [
@@ -1175,6 +1362,54 @@ const PatientHistorySummaryPanel: React.FC<{
         </div>
       </div>
 
+      {orderNotice && (
+        <InlineNotification
+          kind="success"
+          lowContrast
+          title={intl.formatMessage({ id: "order.lifecycle.voided" })}
+          onCloseButtonClick={() => setOrderNotice(false)}
+        />
+      )}
+      {orderLifecycleUnavailable && (
+        <InlineNotification
+          kind="error"
+          lowContrast
+          hideCloseButton
+          title={intl.formatMessage({ id: "order.lifecycle.unavailable" })}
+        />
+      )}
+      {sampleNotice && (
+        <InlineNotification
+          kind="success"
+          lowContrast
+          title={intl.formatMessage({ id: "sample.lifecycle.voided" })}
+          onCloseButtonClick={() => setSampleNotice(false)}
+        />
+      )}
+      {sampleLifecycleUnavailable && (
+        <InlineNotification
+          kind="error"
+          lowContrast
+          hideCloseButton
+          title={intl.formatMessage({ id: "sample.lifecycle.unavailable" })}
+        />
+      )}
+      {resultNotice && (
+        <InlineNotification
+          kind="success"
+          lowContrast
+          title={intl.formatMessage({ id: "result.lifecycle.voided" })}
+          onCloseButtonClick={() => setResultNotice(false)}
+        />
+      )}
+      {lifecycleUnavailable && (
+        <InlineNotification
+          kind="error"
+          lowContrast
+          hideCloseButton
+          title={intl.formatMessage({ id: "record.lifecycle.unavailable" })}
+        />
+      )}
       <div className="patient-history-summary__filters">
         <TextInput
           id="patient-history-search"
@@ -1185,12 +1420,10 @@ const PatientHistorySummaryPanel: React.FC<{
             id: "patientHistory.filters.searchPlaceholder",
           })}
           value={filters.search}
-          onChange={(event) =>
-            setFilters((current) => ({
-              ...current,
-              search: event.target.value,
-            }))
-          }
+          onChange={(event) => {
+            const value = event.target.value;
+            setFilters((current) => ({ ...current, search: value }));
+          }}
         />
         <TextInput
           id="patient-history-from-date"
@@ -1199,12 +1432,10 @@ const PatientHistorySummaryPanel: React.FC<{
             id: "patientHistory.filters.fromDate",
           })}
           value={filters.fromDate}
-          onChange={(event) =>
-            setFilters((current) => ({
-              ...current,
-              fromDate: event.target.value,
-            }))
-          }
+          onChange={(event) => {
+            const value = event.target.value;
+            setFilters((current) => ({ ...current, fromDate: value }));
+          }}
         />
         <TextInput
           id="patient-history-to-date"
@@ -1213,12 +1444,10 @@ const PatientHistorySummaryPanel: React.FC<{
             id: "patientHistory.filters.toDate",
           })}
           value={filters.toDate}
-          onChange={(event) =>
-            setFilters((current) => ({
-              ...current,
-              toDate: event.target.value,
-            }))
-          }
+          onChange={(event) => {
+            const value = event.target.value;
+            setFilters((current) => ({ ...current, toDate: value }));
+          }}
         />
         <Button
           kind="secondary"
@@ -1246,7 +1475,10 @@ const PatientHistorySummaryPanel: React.FC<{
         </div>
       ) : null}
 
-      <Tabs>
+      <Tabs
+        selectedIndex={selectedTab}
+        onChange={({ selectedIndex }) => setSelectedTab(selectedIndex)}
+      >
         <TabList
           aria-label={intl.formatMessage({
             id: "label.page.patientHistory",
@@ -1419,6 +1651,43 @@ const PatientHistorySummaryPanel: React.FC<{
           ].filter(Boolean)}
         </TabPanels>
       </Tabs>
+      {orderVoidTarget && (
+        <SampleVoidDialog
+          scope="order"
+          patientId={patientId}
+          record={orderVoidTarget}
+          onClose={() => setOrderVoidTarget(null)}
+          onVoided={() => {
+            setOrderVoidTarget(null);
+            setOrderNotice(true);
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
+      {sampleVoidTarget && (
+        <SampleVoidDialog
+          patientId={patientId}
+          record={sampleVoidTarget}
+          onClose={() => setSampleVoidTarget(null)}
+          onVoided={() => {
+            setSampleVoidTarget(null);
+            setSampleNotice(true);
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
+      {voidTarget && (
+        <VoidResultDialog
+          patientId={patientId}
+          record={voidTarget}
+          onClose={() => setVoidTarget(null)}
+          onVoided={() => {
+            setVoidTarget(null);
+            setResultNotice(true);
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
       {deliveryDraft ? (
         <Modal
           open
@@ -2038,6 +2307,20 @@ const getFieldDisplayText = (
   if (!rawValue) {
     return "-";
   }
+  const fixedField = ["fixed", "orderfixed"].includes(
+    String(field?.source || "")
+      .toLowerCase()
+      .replace(/[_-]/g, ""),
+  );
+  if (fixedField && field?.key === "priority")
+    return historyPriority(intl, rawValue);
+  if (fixedField && (field?.key === "status" || field?.key === "sampleStatus"))
+    return historyStatus(intl, rawValue, "sample");
+  if (
+    fixedField &&
+    (field?.key === "testStatus" || field?.key === "resultStatus")
+  )
+    return historyStatus(intl, rawValue, "result");
   if (rawValue.toLowerCase() === "true") {
     return intl.formatMessage({
       id: "yes.option",

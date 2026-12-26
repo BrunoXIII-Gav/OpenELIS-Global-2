@@ -1,6 +1,8 @@
+import RecordLifecycleActions from "../recordLifecycle/RecordLifecycleActions";
 import React, { useEffect, useState } from "react";
 import { FormattedMessage, injectIntl } from "react-intl";
 import "../Style.css";
+import "./patient-management.scss";
 import { Heading, Grid, Column, Section, Button } from "@carbon/react";
 import SearchPatientForm from "./SearchPatientForm";
 import CreatePatientForm from "./CreatePatientForm";
@@ -84,6 +86,7 @@ function PatientManagement() {
               <Column lg={4} md={3} sm={2}>
                 <Button
                   id="searchPatient"
+                  className="patient-management-action-button"
                   kind={searchPatientTab.kind}
                   onClick={handleSearchPatientTab}
                 >
@@ -98,6 +101,7 @@ function PatientManagement() {
             <Column lg={4} md={3} sm={2}>
               <Button
                 id="newPatient"
+                className="patient-management-action-button"
                 kind={newPatientTab.kind}
                 onClick={handleNewPatientTab}
               >
@@ -110,10 +114,32 @@ function PatientManagement() {
           )}
 
           {patientAccess.loaded &&
+            (patientAccess.canCreate ||
+              patientAccess.canRead ||
+              patientAccess.canUpdate) &&
+            newPatientTab.active && (
+              <Column lg={4} md={3} sm={2}>
+                <RecordLifecycleActions
+                  buttonSize="lg"
+                  buttonClassName="patient-management-action-button"
+                  targetType="patient"
+                  targetId={selectedPatient?.patientPK}
+                  onChanged={({ deleted }) => {
+                    if (deleted) {
+                      setSelectedPatient({});
+                      handleSearchPatientTab();
+                    }
+                  }}
+                />
+              </Column>
+            )}
+
+          {patientAccess.loaded &&
             (patientAccess.canRead || patientAccess.canUpdate) &&
             searchPatientTab.active && (
               <Column lg={16} md={8} sm={4}>
                 <SearchPatientForm
+                  loadPhoto={false}
                   getSelectedPatient={getSelectedPatient}
                 ></SearchPatientForm>
               </Column>

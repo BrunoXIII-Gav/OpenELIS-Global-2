@@ -22,6 +22,15 @@ public class UnifiedSystemUserMenuForm extends AdminOptionMenuForm<UnifiedSystem
 
     @SafeHtml(level = SafeHtml.SafeListLevel.NONE)
     private String searchString = "";
+    private String reason;
+
+    public String getReason() {
+        return reason;
+    }
+
+    public void setReason(String value) {
+        reason = value;
+    }
 
     public UnifiedSystemUserMenuForm() {
         setFormName("unifiedSystemUserMenuForm");

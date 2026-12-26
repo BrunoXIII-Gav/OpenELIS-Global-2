@@ -121,8 +121,10 @@ public class SampleStorageServiceImpl implements SampleStorageService {
     public List<Map<String, Object>> getAllSamplesWithAssignments() {
         // Get ALL sample items first, then LEFT JOIN with assignments
         Set<String> permitted = storageAuthorizationService.getAccessibleSampleItemIdsForCurrentUser("read");
-        List<SampleItem> allSampleItems = sampleItemDAO.getAllSampleItems().stream()
-                .filter(item -> item != null && (permitted == null || permitted.contains(item.getId()))).toList();
+        List<SampleItem> allSampleItems = sampleItemDAO.getAllSampleItems().stream().filter(
+                item -> org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(item, statusService)
+                        && (permitted == null || permitted.contains(item.getId())))
+                .toList();
         logger.info("getAllSamplesWithAssignments: Found {} total sample items", allSampleItems.size());
 
         // Get all assignments and build a map by sampleItemId for efficient lookup

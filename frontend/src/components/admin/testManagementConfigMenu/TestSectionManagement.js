@@ -1,3 +1,4 @@
+import useInAppNavigation from "../../common/useInAppNavigation";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -58,6 +59,7 @@ let breadcrumbs = [
 ];
 
 function TestSectionManagement() {
+  const navigate = useInAppNavigation();
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
 
@@ -89,6 +91,7 @@ function TestSectionManagement() {
                 <ClickableTile
                   id="TestSectionCreate"
                   href="/MasterListsPage/TestSectionCreate"
+                  onClick={navigate("/MasterListsPage/TestSectionCreate")}
                 >
                   <FormattedMessage id="configuration.testUnit.create" />
                 </ClickableTile>
@@ -96,12 +99,14 @@ function TestSectionManagement() {
                 <ClickableTile
                   id="TestSectionOrder"
                   href="/MasterListsPage/TestSectionOrder"
+                  onClick={navigate("/MasterListsPage/TestSectionOrder")}
                 >
                   <FormattedMessage id="configuration.testUnit.order" />
                 </ClickableTile>
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestSectionTestAssign"
+                  onClick={navigate("/MasterListsPage/TestSectionTestAssign")}
                   id="TestSectionTestAssign"
                 >
                   <FormattedMessage id="configuration.panel.assign" />

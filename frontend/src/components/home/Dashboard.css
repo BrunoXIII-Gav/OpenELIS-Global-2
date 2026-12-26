@@ -163,3 +163,89 @@
     padding: 1rem;
   }
 }
+
+/* Home dashboard accents inherit branding, including live preview changes.
+ * Keep these selectors scoped: other dashboards reuse .dashboard-tile. */
+.home-dashboard-container,
+.dashboard-view {
+  --dashboard-accent: var(
+    --site-branding-header,
+    var(--site-branding-primary, #295785)
+  );
+  --dashboard-accent-hover: var(--dashboard-accent);
+  --dashboard-hover-surface: #f4f4f4;
+  --dashboard-selected-surface: #e8e8e8;
+  --dashboard-focus: var(--dashboard-accent);
+}
+
+@supports (color: color-mix(in srgb, red, white)) {
+  .home-dashboard-container,
+  .dashboard-view {
+    --dashboard-accent-hover: color-mix(
+      in srgb,
+      var(--dashboard-accent) 80%,
+      black
+    );
+    --dashboard-hover-surface: color-mix(
+      in srgb,
+      var(--dashboard-accent) 7%,
+      white
+    );
+    --dashboard-selected-surface: color-mix(
+      in srgb,
+      var(--dashboard-accent) 12%,
+      white
+    );
+    --dashboard-focus: color-mix(in srgb, var(--dashboard-accent) 50%, #161616);
+  }
+}
+
+:is(.home-dashboard-container, .dashboard-view) .dashboard-tile {
+  overflow: visible;
+  background-color: #f4f4f4;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+:is(.home-dashboard-container, .dashboard-view) .dashboard-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+  background-color: var(--dashboard-accent);
+  pointer-events: none;
+  transition: background-color 0.15s ease;
+}
+
+:is(.home-dashboard-container, .dashboard-view) .dashboard-tile:hover,
+.home-dashboard-container .dashboard-tile:focus-visible {
+  background-color: var(--dashboard-hover-surface);
+  border-color: var(--dashboard-accent-hover);
+}
+
+:is(.home-dashboard-container, .dashboard-view) .dashboard-tile:hover::before,
+.home-dashboard-container .dashboard-tile:focus-visible::before,
+.dashboard-view > .dashboard-tile--selected::before {
+  background-color: var(--dashboard-accent-hover);
+}
+
+.home-dashboard-container .dashboard-tile:focus-visible {
+  outline: 2px solid var(--dashboard-focus);
+  outline-offset: 2px;
+}
+
+.home-dashboard-container .dashboard-tile:active,
+.dashboard-view > .dashboard-tile--selected,
+.dashboard-view > .dashboard-tile--selected:hover {
+  background-color: var(--dashboard-selected-surface);
+  border-color: var(--dashboard-accent-hover);
+}
+
+:is(.home-dashboard-container, .dashboard-view) .icon-wrapper:hover {
+  background-color: var(--dashboard-hover-surface);
+}

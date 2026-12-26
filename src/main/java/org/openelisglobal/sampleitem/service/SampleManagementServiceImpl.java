@@ -88,7 +88,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class SampleManagementServiceImpl implements SampleManagementService {
 
     @Autowired
+    private org.openelisglobal.sample.service.OrderTestRemovalService orderTestRemovalService;
+    @Autowired
+    private org.openelisglobal.sample.service.OrderAuthorizationService orderCancellationAuthorization;
+
+    private void requireCancellationPermission(String actor, java.util.List<Analysis> analyses) {
+        var tests = analyses.stream().map(Analysis::getTest).filter(java.util.Objects::nonNull).map(Test::getId)
+                .filter(java.util.Objects::nonNull).toList();
+        if (!orderCancellationAuthorization.canAccessAllTests(actor, tests, "cancel"))
+            throw new AccessDeniedException("record.lifecycle.forbidden");
+    }
+
+    @Autowired
     private SampleHumanService sampleHumanService;
+
+    @Autowired
+    private IStatusService visibilityStatuses;
 
     @Autowired
     private SampleService sampleService;
@@ -175,7 +190,10 @@ public class SampleManagementServiceImpl implements SampleManagementService {
             sampleItems = sampleItemDAO.getSampleItemsWithHierarchy(sampleItemIds);
         }
         // Step 5: Convert entities to DTOs WITHIN transaction boundary
-        List<SampleItemDTO> dtos = sampleItems.stream().filter(item -> access.canView(item.getDataCompletionState()))
+        List<SampleItemDTO> dtos = sampleItems.stream()
+                .filter(item -> org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(item,
+                        visibilityStatuses))
+                .filter(item -> access.canView(item.getDataCompletionState()))
                 .map(item -> convertToDTO(item, includeTests, access)).collect(Collectors.toList());
 
         // Step 6: Compile reception details here so this module never needs the
@@ -510,6 +528,8 @@ public class SampleManagementServiceImpl implements SampleManagementService {
         // Child aliquots
         if (sampleItem.getChildAliquots() != null && !sampleItem.getChildAliquots().isEmpty()) {
             List<AliquotSummaryDTO> childDtos = sampleItem.getChildAliquots().stream()
+                    .filter(child -> org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(child,
+                            visibilityStatuses))
                     .map(this::convertToAliquotSummary).collect(Collectors.toList());
             dto.setChildAliquots(childDtos);
         }
@@ -689,6 +709,7 @@ public class SampleManagementServiceImpl implements SampleManagementService {
     @Override
     @Transactional
     public CancelTestResponse cancelTest(CancelTestForm form, String sysUserId) {
+        org.openelisglobal.recordlifecycle.service.CancellationReason.require(form.getReason());
         // Step 1: Load the analysis
         Analysis analysis = analysisService.getAnalysisById(form.getAnalysisId());
         if (analysis == null) {
@@ -715,6 +736,9 @@ public class SampleManagementServiceImpl implements SampleManagementService {
                     statusName != null ? statusName : "in a non-cancellable state"));
         }
 
+        requireCancellationPermission(sysUserId, java.util.List.of(analysis));
+        orderTestRemovalService.validateRemoval(java.util.List.of(analysis));
+
         // Step 4: Get test name for response before updating
         String testName = analysis.getTest() != null
                 ? (analysis.getTest().getName() != null ? analysis.getTest().getName()
@@ -723,6 +747,7 @@ public class SampleManagementServiceImpl implements SampleManagementService {
 
         // Step 5: Set status to Canceled
         String canceledStatusId = statusService.getStatusID(StatusService.AnalysisStatus.Canceled);
+        analysis.setCancellationReason(form.getReason());
         analysis.setStatusId(canceledStatusId);
         analysis.setSysUserId(sysUserId);
 
@@ -779,13 +804,20 @@ public class SampleManagementServiceImpl implements SampleManagementService {
             }
 
             if (Boolean.TRUE.equals(update.getRemoveSample())) {
+                org.openelisglobal.recordlifecycle.service.CancellationReason.require(form.getCancellationReason());
+                java.util.List<Analysis> removalAnalyses = analysisService.getAnalysesBySampleItem(sampleItem);
+                requireCancellationPermission(sysUserId, removalAnalyses);
+                orderTestRemovalService.validateRemoval(removalAnalyses);
+                sampleItem.setCancellationReason(form.getCancellationReason());
                 sampleItem.setStatusId(cancelledSampleStatus);
+                sampleItem.setVoided(true);
                 sampleItem.setSysUserId(sysUserId);
                 sampleItemService.update(sampleItem);
 
                 List<Analysis> analyses = analysisService.getAnalysesBySampleItem(sampleItem);
                 for (Analysis analysis : analyses) {
                     if (!cancelledAnalysisStatus.equals(analysis.getStatusId())) {
+                        analysis.setCancellationReason(form.getCancellationReason());
                         analysis.setStatusId(cancelledAnalysisStatus);
                         analysis.setSysUserId(sysUserId);
                         analysisService.update(analysis);
@@ -815,6 +847,10 @@ public class SampleManagementServiceImpl implements SampleManagementService {
                     continue;
                 }
                 requireTestProcessingAllowed(sampleItem, analysis.getTest());
+                org.openelisglobal.recordlifecycle.service.CancellationReason.require(form.getCancellationReason());
+                requireCancellationPermission(sysUserId, java.util.List.of(analysis));
+                orderTestRemovalService.validateRemoval(java.util.List.of(analysis));
+                analysis.setCancellationReason(form.getCancellationReason());
                 if (!cancelledAnalysisStatus.equals(analysis.getStatusId())) {
                     analysis.setStatusId(cancelledAnalysisStatus);
                     analysis.setSysUserId(sysUserId);
@@ -831,8 +867,7 @@ public class SampleManagementServiceImpl implements SampleManagementService {
 
     private boolean hasCompletedSampleData(SampleItem sampleItem) {
         return sampleItem.getQuantity() != null && sampleItem.getUnitOfMeasure() != null
-                && !GenericValidator.isBlankOrNull(sampleItem.getCollector()) && sampleItem.getCollectionDate() != null
-                && hasCompletedRequiredAdditionalFields(sampleItem);
+                && sampleItem.getCollectionDate() != null && hasCompletedRequiredAdditionalFields(sampleItem);
     }
 
     private boolean hasCompletedRequiredAdditionalFields(SampleItem sampleItem) {

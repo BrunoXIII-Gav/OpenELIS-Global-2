@@ -1,4 +1,5 @@
 import { convertAlphaNumLabNumForDisplay } from "../utils/Utils";
+import useInAppNavigation from "../common/useInAppNavigation";
 import React from "react";
 import {
   Tile,
@@ -75,6 +76,8 @@ interface WaitingThresholds {
 }
 const HomeDashBoard: React.FC<DashBoardProps> = () => {
   const intl = useIntl();
+  const navigateInApp = useInAppNavigation();
+
   const [counts, setCounts] = useState({
     ordersInProgress: 0,
     awaitingSample: 0,
@@ -616,7 +619,7 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
       return "/result?type=order&doRange=false&accessionNumber=" + searchValue;
     }
     if (tileType === "ORDERS_READY_FOR_VALIDATION") {
-      return "validation?type=order&accessionNumber=" + searchValue;
+      return "/validation?type=order&accessionNumber=" + searchValue;
     }
     if (tileType === "ALTERNATE_ORDER_FLOW") {
       return "/ModifyOrder?accessionNumber=" + searchValue;
@@ -652,7 +655,11 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
                 renderIcon={Copy}
               />
               {shouldLink && accessionHref ? (
-                <Link style={{ color: "blue" }} href={accessionHref}>
+                <Link
+                  style={{ color: "blue" }}
+                  href={accessionHref}
+                  onClick={navigateInApp(accessionHref)}
+                >
                   <u>{convertAlphaNumLabNumForDisplay(cell.value)}</u>
                 </Link>
               ) : (
@@ -1060,7 +1067,7 @@ const HomeDashBoard: React.FC<DashBoardProps> = () => {
         </div>
       ) : (
         <div className="dashboard-view">
-          <Tile className="dashboard-tile">
+          <Tile className="dashboard-tile dashboard-tile--selected">
             <Grid>
               <Column lg={16} md={8} sm={4}>
                 <h3 className="tile-title-view">{selectedTile.title}</h3>

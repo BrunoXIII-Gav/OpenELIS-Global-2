@@ -61,6 +61,8 @@ public interface SampleItemDAO extends BaseDAO<SampleItem, String> {
 
     void lockAndRefreshForUpdate(SampleItem item);
 
+    List<String> findVoidedSampleItemIds(java.util.Collection<String> ids);
+
     public boolean insertAliquots(SampleItem lastSampleItem, List<SampleItem> sampleItemsToInsert,
             List<List<String>> analysisGroups) throws LIMSRuntimeException;
 

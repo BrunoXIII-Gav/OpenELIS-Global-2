@@ -107,6 +107,9 @@ public class AuditEventListener implements PostInsertEventListener, PostUpdateEv
             throw new IllegalStateException("Previous persistent state is required for audit: " + name);
         }
         String entityName = parts[parts.length - 1];
+        if (org.openelisglobal.recordlifecycle.dao.ScopedClinicalDeletion.contains(entityName,
+                identifier(id, persister.getIdentifierType(), session)))
+            return;
         Map<String, String> oldState = snapshot(before, persister, session);
         Map<String, String> newState = snapshot(after, persister, session);
         Map<String, String> context = new LinkedHashMap<>(oldState);

@@ -1,3 +1,4 @@
+import useInAppNavigation from "../../common/useInAppNavigation";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Form,
@@ -53,6 +54,7 @@ let breadcrumbs = [
 ];
 
 function TestManagementConfigMenu() {
+  const navigate = useInAppNavigation();
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
 
@@ -97,6 +99,7 @@ function TestManagementConfigMenu() {
               <UnorderedList>
                 <ClickableTile
                   href="/MasterListsPage/TestRenameEntry"
+                  onClick={navigate("/MasterListsPage/TestRenameEntry")}
                   id="TestRenameEntry"
                 >
                   <FormattedMessage id="configuration.test.rename" />
@@ -109,6 +112,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/PanelRenameEntry"
+                  onClick={navigate("/MasterListsPage/PanelRenameEntry")}
                   id="PanelRenameEntry"
                 >
                   <FormattedMessage id="configuration.panel.rename" />
@@ -121,6 +125,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeRenameEntry"
+                  onClick={navigate("/MasterListsPage/SampleTypeRenameEntry")}
                   id="SampleTypeRenameEntry"
                 >
                   <FormattedMessage id="configuration.type.rename" />
@@ -133,6 +138,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestSectionRenameEntry"
+                  onClick={navigate("/MasterListsPage/TestSectionRenameEntry")}
                   id="TestSectionRenameEntry"
                 >
                   <FormattedMessage id="configuration.testSection.rename" />
@@ -145,6 +151,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/UomRenameEntry"
+                  onClick={navigate("/MasterListsPage/UomRenameEntry")}
                   id="UomRenameEntry"
                 >
                   <FormattedMessage id="configuration.uom.rename" />
@@ -157,6 +164,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SelectListRenameEntry"
+                  onClick={navigate("/MasterListsPage/SelectListRenameEntry")}
                   id="SelectListRenameEntry"
                 >
                   <FormattedMessage id="configuration.selectList.rename" />
@@ -169,6 +177,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/MethodRenameEntry"
+                  onClick={navigate("/MasterListsPage/MethodRenameEntry")}
                   id="MethodRenameEntry"
                 >
                   <FormattedMessage id="configuration.method.rename" />
@@ -205,6 +214,7 @@ function TestManagementConfigMenu() {
               <UnorderedList>
                 <ClickableTile
                   href="/MasterListsPage/TestCatalog"
+                  onClick={navigate("/MasterListsPage/TestCatalog")}
                   id="TestCatalog"
                 >
                   <FormattedMessage id="configuration.test.catalog" />
@@ -217,6 +227,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/MethodManagement"
+                  onClick={navigate("/MasterListsPage/MethodManagement")}
                   id="MethodManagement"
                 >
                   <FormattedMessage id="configuration.method" />
@@ -227,7 +238,11 @@ function TestManagementConfigMenu() {
                   </UnorderedList>
                 </ClickableTile>
                 <br />
-                <ClickableTile href="/MasterListsPage/TestAdd" id="TestAdd">
+                <ClickableTile
+                  href="/MasterListsPage/TestAdd"
+                  onClick={navigate("/MasterListsPage/TestAdd")}
+                  id="TestAdd"
+                >
                   <FormattedMessage id="configuration.test.add" />
                   <UnorderedList nested>
                     <ListItem>
@@ -238,6 +253,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestModifyEntry"
+                  onClick={navigate("/MasterListsPage/TestModifyEntry")}
                   id="TestModifyEntry"
                 >
                   <FormattedMessage id="configuration.test.modify" />
@@ -250,6 +266,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestActivation"
+                  onClick={navigate("/MasterListsPage/TestActivation")}
                   id="TestActivation"
                 >
                   <FormattedMessage id="configuration.test.activate" />
@@ -262,6 +279,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestOrderability"
+                  onClick={navigate("/MasterListsPage/TestOrderability")}
                   id="TestOrderability"
                 >
                   <FormattedMessage id="configuration.test.orderable" />
@@ -274,6 +292,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestSectionManagement"
+                  onClick={navigate("/MasterListsPage/TestSectionManagement")}
                   id="TestSectionManagement"
                 >
                   <FormattedMessage id="configuration.testUnit.manage" />
@@ -286,6 +305,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeManagement"
+                  onClick={navigate("/MasterListsPage/SampleTypeManagement")}
                   id="SampleTypeManagement"
                 >
                   <FormattedMessage id="configuration.sampleType.manage" />
@@ -298,6 +318,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/OrderAdditionalFields"
+                  onClick={navigate("/MasterListsPage/OrderAdditionalFields")}
                   id="OrderAdditionalFields"
                 >
                   <FormattedMessage id="order.additional.fields.menu" />
@@ -310,6 +331,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/PatientAdditionalFields"
+                  onClick={navigate("/MasterListsPage/PatientAdditionalFields")}
                   id="PatientAdditionalFields"
                 >
                   <FormattedMessage
@@ -328,6 +350,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/UomManagement"
+                  onClick={navigate("/MasterListsPage/UomManagement")}
                   id="UomManagement"
                 >
                   <FormattedMessage id="configuration.uom.manage" />
@@ -340,6 +363,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/PanelManagement"
+                  onClick={navigate("/MasterListsPage/PanelManagement")}
                   id="PanelManagement"
                 >
                   <FormattedMessage id="configuration.panel.manage" />
@@ -352,6 +376,7 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/ResultSelectListAdd"
+                  onClick={navigate("/MasterListsPage/ResultSelectListAdd")}
                   id="ResultSelectListAdd"
                 >
                   <FormattedMessage id="configuration.selectList.add" />
@@ -365,12 +390,17 @@ function TestManagementConfigMenu() {
                   </UnorderedList>
                 </ClickableTile>
                 <br />
-                <ClickableTile href="/MasterListsPage/reflex" id="reflex">
+                <ClickableTile
+                  href="/MasterListsPage/reflex"
+                  onClick={navigate("/MasterListsPage/reflex")}
+                  id="reflex"
+                >
                   <FormattedMessage id="sidenav.label.admin.testmgt.reflex" />
                 </ClickableTile>
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/calculatedValue"
+                  onClick={navigate("/MasterListsPage/calculatedValue")}
                   id="calculatedValue"
                 >
                   <FormattedMessage id="sidenav.label.admin.testmgt.calculated" />
@@ -378,6 +408,9 @@ function TestManagementConfigMenu() {
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/TestParentChildDependency"
+                  onClick={navigate(
+                    "/MasterListsPage/TestParentChildDependency",
+                  )}
                   id="TestParentChildDependency"
                 >
                   <FormattedMessage id="configuration.test.parentchild" />

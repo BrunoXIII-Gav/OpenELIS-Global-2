@@ -17,19 +17,21 @@ public class AuthorizationCatalogService {
 
     private static final List<AuthorizationModule> MODULES = List.of(
             module("sample-management", "authorization.module.sampleManagement",
-                    List.of("read", "receive", "update", "aliquot", "print", "export"),
+                    List.of("read", "receive", "update", "void", "aliquot", "print", "export"),
                     List.of("patient-identity", "patient-demographics", "reception", "collection", "clinical-data",
                             "tests-and-results")),
-            module("orders", "authorization.module.orders", List.of("read", "create", "update", "cancel", "print"),
-                    List.of()),
-            module("patients", "authorization.module.patients", List.of("read", "create", "update", "merge", "export"),
+            module("orders", "authorization.module.orders",
+                    List.of("read", "create", "update", "cancel", "void", "print"), List.of()),
+            module("patients", "authorization.module.patients",
+                    List.of("read", "create", "update", "merge", "export", "delete"),
                     List.of("patient-identity", "patient-contact", "patient-demographics", "patient-history",
                             "patient-validations")),
             resultsModule(),
             module("validation", "authorization.module.validation",
                     List.of("read", "validate", "revoke", "deliver", "reopen-delivery"), List.of()),
             module("storage", "authorization.module.storage", List.of("read", "update", "manage"), List.of()),
-            module("administration", "authorization.module.administration", List.of("read", "manage"), List.of()));
+            module("administration", "authorization.module.administration",
+                    List.of("read", "manage", "deactivate-user", "delete-user"), List.of()));
 
     private static final List<AuthorizationFieldTag> SAMPLE_MANAGEMENT_FIELD_TAGS = List.of(
             fieldTag("quantity", "authorization.fieldTag.sample-management.quantity"),
@@ -117,8 +119,13 @@ public class AuthorizationCatalogService {
 
     private static AuthorizationModule module(String key, String labelKey, List<String> actionKeys,
             List<String> fieldGroupKeys) {
-        return new AuthorizationModule(key, labelKey, actionKeys.stream()
-                .map(actionKey -> new AuthorizationAction(actionKey, "authorization.action." + actionKey)).toList(),
+        return new AuthorizationModule(key, labelKey,
+                actionKeys.stream()
+                        .map(actionKey -> new AuthorizationAction(actionKey,
+                                "authorization.action." + ("void".equals(actionKey)
+                                        ? "sample-management".equals(key) ? "void-sample" : "void-order"
+                                        : actionKey)))
+                        .toList(),
                 fieldGroupKeys.stream().map(fieldGroupKey -> new AuthorizationFieldGroup(fieldGroupKey,
                         "authorization.fieldGroup." + key + "." + fieldGroupKey)).toList());
     }
@@ -129,6 +136,7 @@ public class AuthorizationCatalogService {
                         new AuthorizationAction("enter", "authorization.action.enter"),
                         new AuthorizationAction("update", "authorization.action.update"),
                         new AuthorizationAction("correct", "authorization.action.correct"),
+                        new AuthorizationAction("void", "authorization.action.void-result"),
                         new AuthorizationAction("export", "authorization.action.printWorkplan")),
                 List.of());
     }

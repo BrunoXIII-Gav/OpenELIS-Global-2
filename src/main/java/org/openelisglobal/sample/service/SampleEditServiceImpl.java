@@ -160,12 +160,16 @@ public class SampleEditServiceImpl implements SampleEditService {
         List<Analysis> cancelAnalysisList = createRemoveList(existingTests, updatedSample);
         List<SampleItem> cancelSampleItemList = createCancelSampleList(removedSampleItemIds, updatedSample,
                 cancelAnalysisList, sysUserId);
+        if (!cancelAnalysisList.isEmpty() || !cancelSampleItemList.isEmpty())
+            org.openelisglobal.recordlifecycle.service.CancellationReason.require(form.getCancellationReason());
         orderTestRemovalService.validateRemoval(cancelAnalysisList);
         for (Analysis analysis : cancelAnalysisList) {
+            analysis.setCancellationReason(form.getCancellationReason());
             analysis.setStatusId(CANCELED_TEST_STATUS_ID);
             analysis.setSysUserId(sysUserId);
         }
         for (SampleItem item : cancelSampleItemList) {
+            item.setCancellationReason(form.getCancellationReason());
             item.setStatusId(CANCELED_SAMPLE_STATUS_ID);
             item.setVoided(true);
             item.setSysUserId(sysUserId);

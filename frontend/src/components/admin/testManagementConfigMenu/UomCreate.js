@@ -1,3 +1,5 @@
+import useInAppNavigation from "../../common/useInAppNavigation";
+import { requestSucceeded } from "../../utils/requestOutcome";
 import React, { useContext, useState, useEffect, useRef } from "react";
 import {
   Heading,
@@ -39,6 +41,7 @@ let breadcrumbs = [
 ];
 
 function UomCreate() {
+  const navigate = useInAppNavigation();
   const { notificationVisible, setNotificationVisible, addNotification } =
     useContext(NotificationContext);
 
@@ -68,8 +71,14 @@ function UomCreate() {
   }
 
   const handleUomCreatePostResponseCallBack = (res) => {
-    if (!res) {
-      window.location.reload();
+    if (!requestSucceeded(res)) {
+      setLoading(false);
+      setNotificationVisible(true);
+      addNotification({
+        kind: NotificationKinds.error,
+        title: intl.formatMessage({ id: "notification.title" }),
+        message: intl.formatMessage({ id: "server.error.msg" }),
+      });
     } else {
       setNotificationVisible(true);
       addNotification({
@@ -81,9 +90,12 @@ function UomCreate() {
           id: "uom.notification.save",
         }),
       });
-      setTimeout(() => {
-        window.location.reload();
-      }, 200);
+      setUomNew("");
+      setInputError(false);
+      setSaveButton(true);
+      getFromOpenElisServer("/rest/UomCreate", (data) => {
+        if (data) handleUomResponse(data);
+      });
     }
   };
 
@@ -191,7 +203,7 @@ function UomCreate() {
                   setUomNew(e.target.value);
                 }}
                 required
-                inputError={inputError}
+                invalid={inputError}
                 invalidText="This field should be unique."
               />
             </Column>
@@ -209,9 +221,7 @@ function UomCreate() {
                 <FormattedMessage id="next.action.button" />
               </Button>{" "}
               <Button
-                onClick={() =>
-                  window.location.replace("/MasterListsPage/UomManagement")
-                }
+                onClick={navigate("/MasterListsPage/UomManagement")}
                 kind="tertiary"
                 type="button"
               >

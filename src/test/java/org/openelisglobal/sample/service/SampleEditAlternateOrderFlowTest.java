@@ -156,6 +156,7 @@ public class SampleEditAlternateOrderFlowTest {
         ReflectionTestUtils.setField(service, "alternateOrderFlowService", flow);
 
         form = mock(SampleEditForm.class);
+        when(form.getCancellationReason()).thenReturn("Synthetic cancellation");
         var order = new SampleOrderItem();
         order.setAdditionalFieldValues(new HashMap<>());
         when(form.getSampleOrderItems()).thenReturn(order);
@@ -243,7 +244,7 @@ public class SampleEditAlternateOrderFlowTest {
     }
 
     @Test
-    public void uncheckingAlternateFlowCreatesSelectedAnalysisInOneSaveAndKeepsCug() {
+    public void uncheckingAlternateFlowCreatesSelectedAnalysisInOneSaveAndKeepsSpecimen() {
         form.getSampleOrderItems().getAdditionalFieldValues().put("alternate", "false");
         service.editSample(form, new MockHttpServletRequest(), sample, false, "42");
 
@@ -298,7 +299,7 @@ public class SampleEditAlternateOrderFlowTest {
     }
 
     @Test
-    public void loadingAvailableTestsIncludesTheSavedCugForASampleWithNoAnalyses() {
+    public void loadingAvailableTestsIncludesTheSavedSpecimenForASampleWithNoAnalyses() {
         var controller = new SampleEditRestController();
         for (var field : SampleEditRestController.class.getDeclaredFields()) {
             if (field.isAnnotationPresent(org.springframework.beans.factory.annotation.Autowired.class)) {

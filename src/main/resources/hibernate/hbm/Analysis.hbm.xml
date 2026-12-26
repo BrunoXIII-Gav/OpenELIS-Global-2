@@ -90,7 +90,7 @@
             <column name="AMENDS_ANALYSIS_ID" precision="10" scale="0" />
         </property>
         <property name="amendmentReason" type="java.lang.String">
-            <column name="AMENDMENT_REASON" length="255" />
+            <column name="AMENDMENT_REASON" length="2000" />
         </property>
         <property name="isReportable" type="java.lang.String">
             <column name="IS_REPORTABLE" length="1" />
@@ -149,6 +149,8 @@
             <column name="result_file_id" not-null="false" unique="true" />
         </many-to-one>
 
+        <property name="cancellationReason"
+            column="cancellation_reason" type="java.lang.String" />
     </class>
 
     <!-- <!- bugzilla 1993 get sample analyses as reported on in results report -->

@@ -14,7 +14,7 @@ jest.mock("../utils/Utils", () => ({
 const sample = {
   id: "54",
   externalId: "LNG81-1",
-  cugCode: "5008.1",
+  sampleItemExternalId: "5008.1",
   sampleTypeId: "1",
   sampleType: "Sangre",
   editable: true,
@@ -40,7 +40,9 @@ const table = (overrides = {}, props = {}) => (
 
 beforeEach(() => {
   jest.clearAllMocks();
-  getFromOpenElisServer.mockImplementation((_url, callback) => callback([]));
+  getFromOpenElisServer.mockImplementation((url, callback) =>
+    callback(url.includes("module-action-access") ? { allowed: true } : []),
+  );
 });
 
 test("an existing alternate specimen can explicitly associate a permitted test without claiming its unknown volume is exhausted", () => {
@@ -178,7 +180,9 @@ test("changing a normal order to alternate flow preserves tests as read-only his
       name: messages["sample.management.table.cancelTest"],
     }),
   ).toBeNull();
-  expect(view.container.querySelector('[id$="-table-cugCode"]')).toBeNull();
+  expect(
+    view.container.querySelector('[id$="-table-sampleItemExternalId"]'),
+  ).toBeNull();
 
   view.rerender(table({ alternateOrderFlow: false }));
   expect(view.getByText("ADN")).toBeTruthy();
@@ -206,7 +210,9 @@ test("an order created in alternate flow also has no processing controls", () =>
       name: messages["sample.management.action.save"],
     }),
   ).toBeNull();
-  expect(view.container.querySelector('[id$="-table-cugCode"]')).toBeNull();
+  expect(
+    view.container.querySelector('[id$="-table-sampleItemExternalId"]'),
+  ).toBeNull();
 });
 
 test("alternate flow does not expose historical tests hidden by role restrictions", () => {

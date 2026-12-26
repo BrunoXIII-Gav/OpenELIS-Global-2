@@ -36,6 +36,8 @@ public class StorageAuthorizationServiceImplTest {
     private StorageSampleScopeDAO storageSampleScopeDAO;
     @Mock
     private SampleStorageAssignmentDAO sampleStorageAssignmentDAO;
+    @Mock
+    private org.openelisglobal.sampleitem.dao.SampleItemDAO sampleItemDAO;
     @InjectMocks
     private StorageAuthorizationServiceImpl service;
     private MockHttpServletRequest request;
@@ -57,6 +59,18 @@ public class StorageAuthorizationServiceImplTest {
     private void grant(String action, String... units) {
         when(moduleAuthorizationService.getAuthorization("17", "storage", action))
             .thenReturn(new AuthorizationDecision(true, AuthorizationSource.MODULE_PERMISSION, false, Set.of(units)));
+    }
+
+    @Test
+    public void annulledIdentityIsHiddenWithoutPretendingThePhysicalPositionIsFree() {
+        grant("read", "7");
+        when(storageSampleScopeDAO.findSampleItemIdsByLabUnits(Set.of("7"))).thenReturn(Set.of("43"));
+        when(sampleStorageAssignmentDAO.getOccupiedCoordinatesWithSampleInfo(1))
+                .thenReturn(Map.of("A1", Map.of("sampleItemId", "43", "sampleItemExternalId", "SPECIMEN-1")));
+        when(sampleItemDAO.findVoidedSampleItemIds(java.util.List.of("43"))).thenReturn(java.util.List.of("43"));
+        var result = service.getOccupiedCoordinatesForCurrentUser(1);
+        assertEquals(Set.of("A1"), result.keySet());
+        assertTrue(result.get("A1").isEmpty());
     }
 
     @Test
@@ -122,9 +136,9 @@ public class StorageAuthorizationServiceImplTest {
     public void occupiedForeignCoordinatesStayBlockedWithoutIdentifiers() {
         grant("read", "7");
         when(storageSampleScopeDAO.findSampleItemIdsByLabUnits(Set.of("7"))).thenReturn(Set.of("43"));
-        when(sampleStorageAssignmentDAO.getOccupiedCoordinatesWithSampleInfo(1))
-                .thenReturn(Map.of("A1", Map.of("sampleItemId", "43", "externalId", "OWN", "cugCode", "1.1"), "A2",
-                        Map.of("sampleItemId", "99", "externalId", "OTHER", "cugCode", "9.9")));
+        when(sampleStorageAssignmentDAO.getOccupiedCoordinatesWithSampleInfo(1)).thenReturn(Map.of("A1",
+                Map.of("sampleItemId", "43", "externalId", "OWN", "sampleItemExternalId", "SPECIMEN-1"), "A2",
+                Map.of("sampleItemId", "99", "externalId", "OTHER", "sampleItemExternalId", "SPECIMEN-9")));
         Map<String, Map<String, String>> result = service.getOccupiedCoordinatesForCurrentUser(1);
         assertEquals(Set.of("A1", "A2"), result.keySet());
         assertEquals("OWN", result.get("A1").get("externalId"));

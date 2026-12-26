@@ -74,7 +74,12 @@ public class PatientHistorySummaryServiceTest {
     private PatientHistorySummaryServiceImpl service;
 
     @Mock
+    private org.openelisglobal.authorization.service.ModuleAuthorizationService moduleAuthorizationService;
+
+    @Mock
     private PatientService patientService;
+    @Mock
+    private org.openelisglobal.orderlifecycle.dao.OrderLifecycleDAO orderLifecycleDAO;
 
     @Mock
     private SampleHumanService sampleHumanService;
@@ -376,6 +381,116 @@ public class PatientHistorySummaryServiceTest {
         ReflectionTestUtils.setField(nextRequest, "testAdditionalFieldService", definitions);
         ReflectionTestUtils.invokeMethod(nextRequest, "getAdditionalFieldsForTest", "1");
         verify(definitions, times(3)).getFieldsForTest("1", false, true);
+    }
+
+    @Test
+    public void annulledEmptyOrderIsExcludedFromTheOperationalHistory() {
+        var patient = new Patient();
+        patient.setId("77");
+        when(patientService.get("77")).thenReturn(patient);
+        var order = new Sample();
+        order.setId("501");
+        when(sampleHumanService.getSamplesForPatient("77")).thenReturn(List.of(order));
+        when(orderLifecycleDAO.closedOrders(List.of("501"))).thenReturn(List.of("501"));
+        var summary = service.getSummary("77");
+        assertTrue(summary.getOrders().isEmpty());
+        assertEquals(0, summary.getMetrics().getTotalOrders());
+        verify(sampleItemDAO, never()).getSampleItemsBySampleId(anyString());
+        verify(analysisService, never()).getAnalysesBySampleId(anyString());
+    }
+
+    @Test
+    public void annulledSpecimenAndItsWholeOrderDisappearBeforeLoadingResultsOrStorage() {
+        var patient = new Patient();
+        patient.setId("77");
+        when(patientService.get("77")).thenReturn(patient);
+        var order = new Sample();
+        order.setId("501");
+        order.setAccessionNumber("SYNTHETIC-ORDER");
+        when(sampleHumanService.getSamplesForPatient("77")).thenReturn(List.of(order));
+        var item = new SampleItem();
+        item.setId("9001");
+        item.setVoided(true);
+        item.setSample(order);
+        when(sampleItemDAO.getSampleItemsBySampleId("501")).thenReturn(List.of(item));
+        when(sampleItemDAO.getSampleItemsWithHierarchy(List.of("9001"))).thenReturn(List.of(item));
+        var summary = service.getSummary("77");
+        assertTrue(summary.getOrders().isEmpty());
+        assertTrue(summary.getSamples().isEmpty());
+        assertTrue(summary.getResults().isEmpty());
+        assertEquals(0, summary.getMetrics().getTotalSamples());
+        assertEquals(0, summary.getMetrics().getTotalTests());
+        assertEquals(0, summary.getMetrics().getTotalOrders());
+        verify(analysisService, never()).getAnalysesBySampleId(anyString());
+        verify(sampleStorageService, never()).getSampleItemLocation(anyString());
+    }
+
+    @Test
+    public void keepsAnOrderWithActiveSiblingsButExcludesCanceledTestsAndCounters() {
+        var patient = new Patient();
+        patient.setId("77");
+        when(patientService.get("77")).thenReturn(patient);
+        var order = new Sample();
+        order.setId("501");
+        order.setAccessionNumber("SYNTHETIC-ORDER");
+        when(sampleHumanService.getSamplesForPatient("77")).thenReturn(List.of(order));
+        var closed = new SampleItem();
+        closed.setId("9001");
+        closed.setSample(order);
+        closed.setVoided(true);
+        var active = new SampleItem();
+        active.setId("9002");
+        active.setSample(order);
+        when(sampleItemDAO.getSampleItemsBySampleId("501")).thenReturn(List.of(closed, active));
+        when(sampleItemDAO.getSampleItemsWithHierarchy(List.of("9001", "9002"))).thenReturn(List.of(closed, active));
+        var removedTest = new Analysis();
+        removedTest.setId("1");
+        removedTest.setSampleItem(closed);
+        var canceledTest = new Analysis();
+        canceledTest.setId("2");
+        canceledTest.setSampleItem(active);
+        canceledTest.setStatusId("canceled");
+        when(statusService.matches("canceled", AnalysisStatus.Canceled)).thenReturn(true);
+        when(analysisService.getAnalysesBySampleId("501")).thenReturn(List.of(removedTest, canceledTest));
+        var summary = service.getSummary("77");
+        assertEquals(1, summary.getOrders().size());
+        assertEquals(1, summary.getSamples().size());
+        assertEquals("9002", summary.getSamples().get(0).getId());
+        assertTrue(summary.getResults().isEmpty());
+        assertEquals(0, summary.getMetrics().getTotalTests());
+        assertEquals(1, summary.getMetrics().getTotalSamples());
+        assertEquals(1, summary.getMetrics().getTotalOrders());
+    }
+
+    @Test
+    public void restrictedValuesAreRemovedFromTheResponseWithoutRemovingActionIdentifiers() throws Exception {
+        prepareLargeHistory(1);
+        when(moduleAuthorizationService.getRestrictedFieldTagKeys("7", "patients"))
+                .thenReturn(java.util.Set.of("patient-history-result-values"));
+        var visible = service.getSummary("77").getResults().get(0);
+        assertFalse(visible.getResultValues().isEmpty());
+        assertFalse(visible.getAdditionalFieldValues().isEmpty());
+        var summary = service.getSummary("77", "7");
+        var restricted = summary.getResults().get(0);
+        assertEquals(visible.getId(), restricted.getId());
+        assertEquals(visible.getTestName(), restricted.getTestName());
+        assertEquals(4, summary.getResults().size());
+        assertEquals(null, restricted.getResultValue());
+        assertEquals(null, restricted.getResultDisplayConfigJson());
+        assertTrue(restricted.getResultValues().isEmpty());
+        assertTrue(restricted.getAdditionalFieldValues().isEmpty());
+        assertTrue(restricted.getAdditionalFieldDefinitions().isEmpty());
+        String payload = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(summary);
+        assertFalse(payload.contains("value-10001"));
+        assertFalse(payload.contains("file-10001.pdf"));
+    }
+
+    @Test
+    public void unrestrictedActorRetainsValuesAndConfiguredResultFields() {
+        prepareLargeHistory(1);
+        var row = service.getSummary("77", "7").getResults().get(0);
+        assertFalse(row.getResultValues().isEmpty());
+        assertFalse(row.getAdditionalFieldValues().isEmpty());
     }
 
     public List<Analysis> prepareLargeHistory(int orderCount) {

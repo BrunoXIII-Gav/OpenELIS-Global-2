@@ -153,7 +153,8 @@ public class UnifiedSystemUserRestController extends BaseController {
     @ResponseBody
     public List<IdValuePair> getUsersWithRole(@PathVariable String roleName) {
         List<SystemUser> users = systemUserService.getAll();
-        return users.stream().filter(e -> userRoleService.userInRole(e.getId(), roleName))
+        return users.stream().filter(e -> YES.equalsIgnoreCase(e.getIsActive()))
+                .filter(e -> userRoleService.userInRole(e.getId(), roleName))
                 .map(e -> new IdValuePair(e.getId(), e.getDisplayName())).collect(Collectors.toList());
     }
 
@@ -161,8 +162,8 @@ public class UnifiedSystemUserRestController extends BaseController {
     @ResponseBody
     public List<IdValuePair> getUsersWithRole() {
         List<SystemUser> users = systemUserService.getAll();
-        List<IdValuePair> idValues = users.stream().map(e -> new IdValuePair(e.getId(), e.getDisplayName()))
-                .collect(Collectors.toList());
+        List<IdValuePair> idValues = users.stream().filter(e -> YES.equalsIgnoreCase(e.getIsActive()))
+                .map(e -> new IdValuePair(e.getId(), e.getDisplayName())).collect(Collectors.toList());
         return idValues;
     }
 

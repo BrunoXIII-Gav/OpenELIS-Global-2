@@ -375,6 +375,9 @@ public class ResultsLoadUtility {
         java.util.Set<String> blockedAnalysisIds = reuseCatalogs ? java.util.Set.of()
                 : alternateOrderFlowService.getProcessingBlockedAnalysisIds(filteredAnalysisList);
         for (Analysis analysis : filteredAnalysisList) {
+            if (!org.openelisglobal.recordlifecycle.service.ClinicalRecordVisibility.current(analysis,
+                    SpringContext.getBean(IStatusService.class)))
+                continue;
             if (blockedAnalysisIds.contains(analysis.getId())) {
                 continue;
             }

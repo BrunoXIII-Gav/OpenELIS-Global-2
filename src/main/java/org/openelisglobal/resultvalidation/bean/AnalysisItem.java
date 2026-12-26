@@ -40,6 +40,15 @@ public class AnalysisItem implements Serializable {
 
     @ValidAccessionNumber(groups = { ResultValidationForm.ResultValidation.class })
     private String accessionNumber;
+    private String sampleItemId;
+
+    public String getSampleItemId() {
+        return sampleItemId;
+    }
+
+    public void setSampleItemId(String id) {
+        sampleItemId = id;
+    }
 
     private String patientName;
 

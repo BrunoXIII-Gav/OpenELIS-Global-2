@@ -1,3 +1,4 @@
+import { useHistory } from "react-router-dom";
 import React from "react";
 import { FormattedMessage, injectIntl } from "react-intl";
 import "../Style.css";
@@ -11,6 +12,7 @@ let breadcrumbs = [
   { label: "label.page.patientHistory", link: "/PatientHistory" },
 ];
 const PatientHistory = () => {
+  const history = useHistory();
   const [selectedPatient, setSelectedPatient] = useState({});
   const componentMounted = useRef(false);
 
@@ -30,7 +32,7 @@ const PatientHistory = () => {
 
   const openPatientHistory = (patientId) => {
     if (patientId) {
-      window.location.href = "/PatientHistory/" + patientId;
+      history.push("/PatientHistory/" + patientId);
     }
   };
 
@@ -54,6 +56,7 @@ const PatientHistory = () => {
         <Grid fullWidth={true}>
           <Column lg={16} md={8} sm={4}>
             <SearchPatientForm
+              loadPhoto={false}
               getSelectedPatient={getSelectedPatient}
               hideNationalIdColumn={true}
               disableNationalIdSearch={true}

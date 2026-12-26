@@ -30,6 +30,7 @@ export default function Layout(props) {
     storageKeyPrefix: pageStorageKeyPrefix,
   } = props;
   const location = useLocation();
+  const isLoginPage = location.pathname === "/login";
   const intl = useIntl();
   const { userSessionDetails } = useContext(UserSessionDetailsContext);
   const [resetConfig, setResetConfig] = useState(false);
@@ -201,7 +202,9 @@ export default function Layout(props) {
           removeNotification,
         }}
       >
-        <div className="oe-layout-shell d-flex flex-column min-vh-100">
+        <div
+          className={`oe-layout-shell d-flex flex-column min-vh-100${isLoginPage ? " oe-login-shell" : ""}`}
+        >
           <Header
             onChangeLanguage={props.onChangeLanguage}
             mode={mode}
@@ -217,10 +220,14 @@ export default function Layout(props) {
           <Theme theme="white">
             <Content
               data-testid="content-wrapper"
-              className={`oe-layout-content ${
-                mode === SIDENAV_MODES.LOCK ? "content-nav-locked" : ""
-              } ${mode === SIDENAV_MODES.SHOW ? "content-nav-show" : ""} ${
-                mode === SIDENAV_MODES.CLOSE ? "content-nav-close" : ""
+              className={`oe-layout-content ${isLoginPage ? "oe-login-layout" : ""} ${
+                !isLoginPage && mode === SIDENAV_MODES.LOCK
+                  ? "content-nav-locked"
+                  : ""
+              } ${!isLoginPage && mode === SIDENAV_MODES.SHOW ? "content-nav-show" : ""} ${
+                !isLoginPage && mode === SIDENAV_MODES.CLOSE
+                  ? "content-nav-close"
+                  : ""
               } ${isAdminContext ? "oe-admin-context" : ""}`.trim()}
             >
               {children}

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, act } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
 import SampleResultsTable from "./SampleResultsTable";
 import messages from "../../languages/es.json";
@@ -199,4 +199,96 @@ test("a legacy response keeps static fields but cannot offer unverified USER can
   expect(container.querySelector('option[value="2"]')).toHaveTextContent(
     "Procedimiento 2",
   );
+});
+
+test("uses the authorized search fields and values without requesting them again", () => {
+  const view = show([
+    sample("54", [option("113", "Eligible")], { responsable: "113" }),
+  ]);
+  expect(selector(view.container, "54")).toHaveValue("113");
+  const urls = getFromOpenElisServer.mock.calls.map(([url]) => url);
+  expect(urls.some((url) => url.startsWith("/rest/sample-type-tests?"))).toBe(
+    false,
+  );
+  expect(
+    urls.some((url) =>
+      url.startsWith("/rest/sample-type-additional-fields/values?"),
+    ),
+  ).toBe(false);
+  expect(urls).toContain("/rest/sample-management/collectors?sampleItemId=54");
+  expect(urls).toContain(
+    "/rest/module-action-access?moduleKey=orders&actionKey=cancel",
+  );
+});
+
+test("keeps the values request for older payloads that omit them", () => {
+  const item = sample("54", [option("113", "Eligible")]);
+  delete item.additionalFieldValues;
+  show([item]);
+  expect(getFromOpenElisServer.mock.calls.map(([url]) => url)).toContain(
+    "/rest/sample-type-additional-fields/values?sampleTypeId=47&sampleItemId=54",
+  );
+});
+
+test("does not request a pending unit assignment again when another type resolves", () => {
+  const pending = {};
+  const normal = getFromOpenElisServer.getMockImplementation();
+  getFromOpenElisServer.mockImplementation((url, callback) => {
+    if (url.includes("uom-assignments")) pending[url] = callback;
+    else normal(url, callback);
+  });
+  show([sample("54", []), { ...sample("55", []), sampleTypeId: "48" }]);
+  act(() =>
+    pending["/rest/sample-management/uom-assignments?sampleTypeId=47"](["1"]),
+  );
+  const pendingCalls = getFromOpenElisServer.mock.calls.filter(
+    ([url]) =>
+      url === "/rest/sample-management/uom-assignments?sampleTypeId=48",
+  );
+  expect(pendingCalls).toHaveLength(1);
+});
+
+test("an older fallback response cannot overwrite the next search's values", () => {
+  let respond;
+  const normal = getFromOpenElisServer.getMockImplementation();
+  getFromOpenElisServer.mockImplementation((url, callback) => {
+    if (url.includes("sample-type-additional-fields/values?"))
+      respond = callback;
+    else normal(url, callback);
+  });
+  const item = sample("54", [option("113", "Eligible")]);
+  delete item.additionalFieldValues;
+  const view = show([item]);
+  view.rerender(
+    <IntlProvider locale="es" messages={messages}>
+      <SampleResultsTable
+        sampleItems={[
+          {
+            ...sample("54", [option("113", "Eligible")], {
+              responsable: "113",
+            }),
+            lastupdated: "new-revision",
+          },
+        ]}
+        currentTestsVisibleBySampleId={{ 54: true }}
+      />
+    </IntlProvider>,
+  );
+  act(() => respond({ responsable: "old" }));
+  expect(selector(view.container, "54")).toHaveValue("113");
+});
+
+test("preloaded multiselect values survive toggling a second choice", () => {
+  const item = sample("54", [], { responsable: "one" });
+  item.additionalFields = [
+    {
+      ...field([option("one", "First"), option("two", "Second")]),
+      fieldType: "MULTISELECT",
+    },
+  ];
+  const view = show([item]);
+  expect(view.getByLabelText("First").checked).toBe(true);
+  fireEvent.click(view.getByLabelText("Second"));
+  expect(view.getByLabelText("First").checked).toBe(true);
+  expect(view.getByLabelText("Second").checked).toBe(true);
 });

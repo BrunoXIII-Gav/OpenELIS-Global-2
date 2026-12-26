@@ -110,7 +110,7 @@ public class SampleManagementAlternateOrderFlowTest {
     }
 
     @Test
-    public void searchMarksConvertedOrderAsAlternateAndKeepsCugAndHistoricalAnalyses() {
+    public void searchMarksConvertedOrderAsAlternateAndKeepsSpecimenAndHistoricalAnalyses() {
         var dto = service.searchByAccessionNumber("LNG81", true).getSampleItems().get(0);
         assertTrue(dto.isAlternateOrderFlow());
         assertFalse(dto.isEditable());
@@ -247,7 +247,9 @@ public class SampleManagementAlternateOrderFlowTest {
 
     @Test
     public void staleScreenCannotCancelHistoricalAnalyses() {
-        assertThrows(IllegalStateException.class, () -> service.cancelTest(new CancelTestForm("80", "55"), "42"));
+        var cancel = new CancelTestForm("80", "55");
+        cancel.setReason("Synthetic cancellation");
+        assertThrows(IllegalStateException.class, () -> service.cancelTest(cancel, "42"));
         assertEquals("1", analysis.getStatusId());
         verify(analyses, never()).update(any(Analysis.class));
     }

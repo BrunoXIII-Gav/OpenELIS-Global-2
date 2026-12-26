@@ -161,6 +161,10 @@
         <!-- Generic Reporting Framework entities (reporting-framework) -->
         <class>org.openelisglobal.reportdefinition.valueholder.ReportDefinition</class>
 
+        <class>org.openelisglobal.recordlifecycle.valueholder.RecordDeletionRequest</class>
+        <class>org.openelisglobal.resultlifecycle.valueholder.ResultLifecycleEvent</class>
+        <class>org.openelisglobal.samplelifecycle.valueholder.SampleLifecycleEvent</class>
+        <class>org.openelisglobal.orderlifecycle.valueholder.OrderLifecycleEvent</class>
         <properties>
             <property name="hibernate.ejb.cfgfile"
                 value="hibernate/test-hibernate.cfg.xml" />

@@ -20,7 +20,7 @@ public class PatientValidationHistoryDAOImpl extends BaseDAOImpl<Analysis, Strin
     public List<Analysis> findValidatedAnalyses(String patientId, String finalizedStatusId, String analysisId) {
         String hql = "SELECT a FROM Analysis a JOIN FETCH a.sampleItem i JOIN FETCH i.sample s "
                 + "JOIN FETCH a.test t LEFT JOIN FETCH t.localizedTestName LEFT JOIN FETCH a.testSection "
-                + "WHERE a.statusId = :status AND EXISTS (SELECT h.id FROM SampleHuman h "
+                + "WHERE a.statusId = :status AND (i.voided=false or i.voided is null) AND EXISTS (SELECT h.id FROM SampleHuman h "
                 + "WHERE h.sampleId = s.id AND h.patientId = :patientId) "
                 + (analysisId == null ? "" : "AND a.id = :analysisId ")
                 + "ORDER BY a.validationDate DESC NULLS LAST, a.id DESC";

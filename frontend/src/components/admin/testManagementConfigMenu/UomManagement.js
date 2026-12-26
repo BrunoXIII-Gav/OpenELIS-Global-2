@@ -1,3 +1,4 @@
+import useInAppNavigation from "../../common/useInAppNavigation";
 import React, { useContext } from "react";
 import {
   Heading,
@@ -26,6 +27,7 @@ let breadcrumbs = [
 ];
 
 function UomManagement() {
+  const navigate = useInAppNavigation();
   const { notificationVisible } = useContext(NotificationContext);
 
   return (
@@ -49,12 +51,17 @@ function UomManagement() {
           <Grid fullWidth={true}>
             <Column lg={16} md={8} sm={4}>
               <UnorderedList>
-                <ClickableTile href="/MasterListsPage/UomCreate" id="UomCreate">
+                <ClickableTile
+                  href="/MasterListsPage/UomCreate"
+                  onClick={navigate("/MasterListsPage/UomCreate")}
+                  id="UomCreate"
+                >
                   <FormattedMessage id="configuration.uom.create" />
                 </ClickableTile>
                 <br />
                 <ClickableTile
                   href="/MasterListsPage/SampleTypeUomAssign"
+                  onClick={navigate("/MasterListsPage/SampleTypeUomAssign")}
                   id="SampleTypeUomAssign"
                 >
                   <FormattedMessage id="configuration.uom.assign" />

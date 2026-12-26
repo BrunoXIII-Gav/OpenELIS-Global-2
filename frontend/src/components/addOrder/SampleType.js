@@ -1,3 +1,5 @@
+import useOrderEntryCatalogs from "./useOrderEntryCatalogs";
+import useLatestRead from "../common/useLatestRead";
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import {
   buildSampleConditionContext,
@@ -32,12 +34,11 @@ import CustomTimePicker from "../common/CustomTimePicker";
 import { sampleTypeTestsStructure } from "../data/SampleEntryTestsForTypeProvider";
 import { ConfigurationContext, NotificationContext } from "../layout/Layout";
 import StorageLocationSelector from "../storage/StorageLocationSelector";
-import {
-  getFromOpenElisServer,
-  postToOpenElisServerJsonResponse,
-} from "../utils/Utils";
+import { postToOpenElisServerJsonResponse } from "../utils/Utils";
 import GpsCoordinatesCapture from "./GpsCoordinatesCapture";
 const SampleType = (props) => {
+  const catalogs = useOrderEntryCatalogs(true, props.catalogs);
+  const { read: readSampleTests, cancel: cancelSampleTests } = useLatestRead();
   const { userSessionDetails } = useContext(UserSessionDetailsContext);
   const { configurationProperties } = useContext(ConfigurationContext);
   const intl = useIntl();
@@ -72,10 +73,12 @@ const SampleType = (props) => {
   ]);
   const [panelSearchTerm, setPanelSearchTerm] = useState("");
   const [searchBoxPanels, setSearchBoxPanels] = useState([]);
-  const [uomList, setUomList] = useState([]);
-  const [uomAssignmentsBySampleType, setUomAssignmentsBySampleType] = useState(
-    {},
-  );
+  const uomList = Array.isArray(catalogs.units)
+    ? catalogs.units
+    : Array.isArray(catalogs.units?.existingUomList)
+      ? catalogs.units.existingUomList
+      : [];
+  const uomAssignmentsBySampleType = catalogs.unitAssignments || {};
   const [sampleXml, setSampleXml] = useState(() => {
     if (sample?.sampleXML != null) {
       return {
@@ -535,12 +538,13 @@ const SampleType = (props) => {
   useEffect(() => {
     componentMounted.current = true;
     if (selectedSampleType.id !== "" && selectedSampleType.id != null) {
-      getFromOpenElisServer(
+      readSampleTests(
         `/rest/sample-type-tests?sampleType=${selectedSampleType.id}`,
         fetchSampleTypeTests,
       );
     }
     return () => {
+      cancelSampleTests();
       componentMounted.current = false;
     };
   }, [selectedSampleType.id]);
@@ -586,14 +590,7 @@ const SampleType = (props) => {
       };
     });
   }, [sampleTypeTests.additionalFields, additionalFieldsVisible, index]);
-  useEffect(() => {
-    getFromOpenElisServer(`/rest/displayList/UNIT_OF_MEASURE`, fetchUomCreate);
-    getFromOpenElisServer("/rest/sample-type-uoms/assignments", (res) => {
-      if (componentMounted.current) {
-        setUomAssignmentsBySampleType(res || {});
-      }
-    });
-  }, []);
+
   const availableUomsForSampleType = (() => {
     const sampleTypeId = String(selectedSampleType.id || "");
     const assignedIds = uomAssignmentsBySampleType[sampleTypeId] || [];
@@ -603,7 +600,16 @@ const SampleType = (props) => {
     return uomList.filter((uom) => assignedIds.includes(String(uom.id)));
   })();
   useEffect(() => {
-    if (!sampleXml.uom) {
+    // Do not erase a restored unit while its allowed options are still loading.
+    if (
+      !sampleXml.uom ||
+      !(
+        Array.isArray(catalogs.units) ||
+        Array.isArray(catalogs.units?.existingUomList)
+      ) ||
+      !catalogs.unitAssignments ||
+      typeof catalogs.unitAssignments !== "object"
+    ) {
       return;
     }
     const currentUomStillAllowed = availableUomsForSampleType.some(
@@ -616,17 +622,7 @@ const SampleType = (props) => {
       }));
     }
   }, [availableUomsForSampleType, sampleXml.uom]);
-  const fetchUomCreate = (res) => {
-    if (componentMounted.current) {
-      if (Array.isArray(res)) {
-        setUomList(res);
-        return;
-      }
-      setUomList(
-        Array.isArray(res?.existingUomList) ? res.existingUomList : [],
-      );
-    }
-  };
+
   useEffect(() => {
     props.sampleTypeObject({
       sampleRejected: rejectionReasonsDisabled,
@@ -649,29 +645,30 @@ const SampleType = (props) => {
     }
   }, [selectedPanels, sampleTypeTests]);
   useEffect(() => {
-    componentMounted.current = true;
-    getFromOpenElisServer(
-      "/rest/referral-reasons",
-      displayReferralReasonsOptions,
-    );
-    getFromOpenElisServer(
-      "/rest/referral-organizations",
-      displayReferralOrgOptions,
-    );
-    getFromOpenElisServer("/rest/user-sample-types", fetchSamplesTypes);
-    getFromOpenElisServer(
-      "/rest/sample-additional-fields/fixed",
-      (response) => {
-        if (componentMounted.current) {
-          setSampleFixedFieldConfigs(Array.isArray(response) ? response : []);
-          setWaitingForSampleFixedFieldConfig(false);
-        }
-      },
-    );
-    return () => {
-      componentMounted.current = false;
-    };
-  }, []);
+    displayReferralReasonsOptions(catalogs.referralReasons);
+  }, [catalogs.referralReasons]);
+  useEffect(() => {
+    displayReferralOrgOptions(catalogs.referralOrganizations);
+  }, [catalogs.referralOrganizations]);
+  useEffect(() => {
+    if (Object.prototype.hasOwnProperty.call(catalogs, "sampleTypes"))
+      fetchSamplesTypes(catalogs.sampleTypes);
+  }, [
+    catalogs.sampleTypes,
+    Object.prototype.hasOwnProperty.call(catalogs, "sampleTypes"),
+  ]);
+  useEffect(() => {
+    if (Object.prototype.hasOwnProperty.call(catalogs, "fixedFields")) {
+      setSampleFixedFieldConfigs(
+        Array.isArray(catalogs.fixedFields) ? catalogs.fixedFields : [],
+      );
+      setWaitingForSampleFixedFieldConfig(false);
+    }
+  }, [
+    catalogs.fixedFields,
+    Object.prototype.hasOwnProperty.call(catalogs, "fixedFields"),
+  ]);
+
   const renderAdditionalField = (field) => {
     const context = buildSampleConditionContext(
       sampleTypeTests.additionalFields || [],

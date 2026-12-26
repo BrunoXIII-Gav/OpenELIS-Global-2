@@ -109,7 +109,6 @@ function SampleTypeUomAssign() {
 
   const handleSave = () => {
     if (!sampleTypeId || !selectedSampleTypeData) {
-      window.location.reload();
       return;
     }
 

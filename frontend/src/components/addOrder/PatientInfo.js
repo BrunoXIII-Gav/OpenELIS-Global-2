@@ -171,6 +171,7 @@ const PatientInfo = (props) => {
             <Column lg={16} md={8} sm={4}>
               {searchPatientTab.active && (
                 <SearchPatientForm
+                  loadPhoto={false}
                   forOrderEntry
                   getSelectedPatient={getSelectedPatient}
                 />

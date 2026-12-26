@@ -360,6 +360,7 @@ export default function AuditEventReport() {
                   "field",
                   "action",
                   "actor",
+                  "reason",
                   "oldValue",
                   "newValue",
                 ].map((key) => (
@@ -383,8 +384,9 @@ export default function AuditEventReport() {
                   <TableCell>{auditFieldLabel(intl, item)}</TableCell>
                   <TableCell>{t(`action.${item.action}`)}</TableCell>
                   <TableCell>
-                    {item.actorName || t(`actor.${item.actorSource}`)}
+                    {item.actorName || item.actorId || t(`actor.${item.actorSource}`)}
                   </TableCell>
+                  <TableCell>{item.reason || "-"}</TableCell>
                   <TableCell
                     title={
                       item.oldDescriptionFromCurrentCatalog

@@ -1,3 +1,4 @@
+import useCancellationReason from "../recordLifecycle/useCancellationReason";
 import { getAdditionalFieldOptions } from "../utils/additionalFieldOptions";
 import HistoricalUserSelectItem from "../common/HistoricalUserSelectItem";
 import React, {
@@ -132,6 +133,22 @@ function SampleResultsTable({
   isReadOnly = false,
 }) {
   const intl = useIntl();
+  const [canCancelPermission, setCanCancelPermission] = useState(false);
+  useEffect(() => {
+    let current = true;
+    getFromOpenElisServer(
+      "/rest/module-action-access?moduleKey=orders&actionKey=cancel",
+      (data) => {
+        if (current) setCanCancelPermission(data?.allowed === true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  const { requestCancellationReason, cancellationReasonDialog } =
+    useCancellationReason();
 
   // Track which tests are being cancelled (loading state)
   const [cancellingTests, setCancellingTests] = useState({});
@@ -151,6 +168,8 @@ function SampleResultsTable({
   const [savingBySampleId, setSavingBySampleId] = useState({});
   const componentMounted = useRef(false);
   const lastSampleSignatureRef = useRef("");
+  const pendingUomTypesRef = useRef(new Set());
+
   useEffect(() => {
     let active = true;
     (sampleItems || []).forEach((item) => {
@@ -449,12 +468,17 @@ function SampleResultsTable({
       ),
     );
     sampleTypeIds.forEach((sampleTypeId) => {
-      if (uomAssignmentsBySampleType[sampleTypeId] !== undefined) {
+      if (
+        uomAssignmentsBySampleType[sampleTypeId] !== undefined ||
+        pendingUomTypesRef.current.has(sampleTypeId)
+      ) {
         return;
       }
+      pendingUomTypesRef.current.add(sampleTypeId);
       getFromOpenElisServer(
         `/rest/sample-management/uom-assignments?sampleTypeId=${encodeURIComponent(sampleTypeId)}`,
         (response) => {
+          pendingUomTypesRef.current.delete(sampleTypeId);
           if (!componentMounted.current || !Array.isArray(response)) {
             return;
           }
@@ -480,6 +504,7 @@ function SampleResultsTable({
     }
   }, [sampleItems]);
   useEffect(() => {
+    let active = true;
     const restrictedFieldGroupKeys = new Set(
       sampleItems.flatMap((item) => item.restrictedFieldGroupKeys || []),
     );
@@ -499,10 +524,24 @@ function SampleResultsTable({
       return;
     }
     sampleTypeIds.forEach((sampleTypeId) => {
+      const samplesForType = sampleItems.filter(
+        (item) => String(item.sampleTypeId) === String(sampleTypeId),
+      );
+      // Search already supplies sample-scoped options and test names. Retain the
+      // template request only for older or incomplete search responses.
+      const needsTemplate = samplesForType.some(
+        (item) =>
+          !Array.isArray(item.additionalFields) ||
+          (item.orderedTests || []).some((test) => {
+            const name = String(test?.testName || test?.name || "").trim();
+            return !name || /^\d+$/.test(name);
+          }),
+      );
+      if (!needsTemplate) return;
       getFromOpenElisServer(
         `/rest/sample-type-tests?sampleType=${sampleTypeId}`,
         (response) => {
-          if (!componentMounted.current) {
+          if (!active || !componentMounted.current) {
             return;
           }
           const configuredFields = Array.isArray(response?.additionalFields)
@@ -573,8 +612,12 @@ function SampleResultsTable({
         },
       );
     });
+    return () => {
+      active = false;
+    };
   }, [sampleItems]);
   useEffect(() => {
+    let active = true;
     const restrictedFieldGroupKeys = new Set(
       sampleItems.flatMap((item) => item.restrictedFieldGroupKeys || []),
     );
@@ -588,10 +631,26 @@ function SampleResultsTable({
       if (!item?.id || !item?.sampleTypeId) {
         return;
       }
+      if (
+        item.additionalFieldValues &&
+        typeof item.additionalFieldValues === "object" &&
+        !Array.isArray(item.additionalFieldValues)
+      ) {
+        // These values were filtered by the search endpoint for this sample.
+        // Keep unsaved edits if a parent renders the same sample again.
+        setAdditionalFieldValuesBySampleId((prev) => ({
+          ...prev,
+          [item.id]: {
+            ...item.additionalFieldValues,
+            ...(prev[item.id] || {}),
+          },
+        }));
+        return;
+      }
       getFromOpenElisServer(
         `/rest/sample-type-additional-fields/values?sampleTypeId=${item.sampleTypeId}&sampleItemId=${item.id}`,
         (response) => {
-          if (!componentMounted.current) {
+          if (!active || !componentMounted.current) {
             return;
           }
           if (!response || typeof response !== "object") {
@@ -607,6 +666,9 @@ function SampleResultsTable({
         },
       );
     });
+    return () => {
+      active = false;
+    };
   }, [sampleItems]);
   useEffect(() => {
     if (!Array.isArray(sampleItems) || sampleItems.length === 0) {
@@ -1006,7 +1068,13 @@ function SampleResultsTable({
       ],
     };
   };
-  const handleSaveSampleChanges = (sampleId, originalRow, additionalFields) => {
+
+  const handleSaveSampleChanges = (
+    sampleId,
+    originalRow,
+    additionalFields,
+    cancellationReason = "",
+  ) => {
     if (
       isReadOnly ||
       !originalRow?.editable ||
@@ -1020,10 +1088,24 @@ function SampleResultsTable({
       originalRow,
       additionalFields,
     );
-    setSavingBySampleId((prev) => ({
-      ...prev,
-      [sampleId]: true,
-    }));
+    const cancelling = payload.sampleUpdates.some(
+      (update) =>
+        update.removeSample ||
+        update.currentTests.some((test) => test.canceled),
+    );
+    if (cancelling && !cancellationReason) {
+      requestCancellationReason((reason) =>
+        handleSaveSampleChanges(
+          sampleId,
+          originalRow,
+          additionalFields,
+          reason,
+        ),
+      );
+      return;
+    }
+    payload.cancellationReason = cancellationReason;
+    setSavingBySampleId((prev) => ({ ...prev, [sampleId]: true }));
     const sampleUpdate = payload?.sampleUpdates?.[0];
     if (!sampleUpdate) {
       setSavingBySampleId((prev) => ({
@@ -1070,11 +1152,17 @@ function SampleResultsTable({
    * Handle test cancellation/removal.
    */
   const handleCancelTest = useCallback(
-    (sampleItemId, analysisId, testName) => {
+    (sampleItemId, analysisId, testName, reason = "") => {
       if (isReadOnly) {
         return;
       }
 
+      if (!reason) {
+        requestCancellationReason((value) =>
+          handleCancelTest(sampleItemId, analysisId, testName, value),
+        );
+        return;
+      }
       // Set loading state for this specific test
       setCancellingTests((prev) => ({
         ...prev,
@@ -1083,6 +1171,7 @@ function SampleResultsTable({
       const payload = JSON.stringify({
         analysisId: analysisId,
         sampleItemId: sampleItemId,
+        reason,
       });
       postToOpenElisServerFullResponse(
         "/rest/sample-management/cancel-test",
@@ -1104,7 +1193,7 @@ function SampleResultsTable({
         },
       );
     },
-    [isReadOnly, onTestRemoved],
+    [isReadOnly, onTestRemoved, requestCancellationReason],
   );
 
   /**
@@ -1501,6 +1590,7 @@ function SampleResultsTable({
                         }
                         disabled={
                           rowReadOnly ||
+                          !canCancelPermission ||
                           !canCancelTest(test.status) ||
                           (originalRow?.alternateOrderFlow &&
                             !test.alternateOrderFlowProcessingAllowed)
@@ -2270,137 +2360,138 @@ function SampleResultsTable({
     );
   }
   return (
-    <DataTable
-      rows={rows}
-      headers={headers}
-      isSortable
-      render={({
-        rows,
-        headers,
-        getHeaderProps,
-        getRowProps,
-        getSelectionProps,
-        getTableProps,
-        getExpandHeaderProps,
-        selectedRows,
-        selectRow,
-      }) => {
-        // Notify parent of selection changes
-        const notifySelectionChange = (newSelectedRows) => {
-          if (onSelectionChange) {
-            onSelectionChange(newSelectedRows.map((r) => r.id));
-          }
-        };
-        return (
-          <Table {...getTableProps()}>
-            <TableHead>
-              <TableRow>
-                <TableExpandHeader
-                  aria-label="expand row"
-                  {...getExpandHeaderProps()}
-                />
-                <TableSelectAll
-                  {...getSelectionProps()}
-                  onSelect={() => {
-                    // Toggle select all
-                    if (selectedRows.length === rows.length) {
-                      // Deselect all
-                      rows.forEach((row) => {
-                        if (selectedRows.some((r) => r.id === row.id)) {
-                          selectRow(row.id);
-                        }
-                      });
-                      notifySelectionChange([]);
-                    } else {
-                      // Select all
-                      rows.forEach((row) => {
-                        if (!selectedRows.some((r) => r.id === row.id)) {
-                          selectRow(row.id);
-                        }
-                      });
-                      notifySelectionChange(rows);
-                    }
-                  }}
-                />
-                {headers.map((header) => (
-                  <TableHeader
-                    key={header.key}
-                    {...getHeaderProps({
-                      header,
-                    })}
-                  >
-                    {header.header}
-                  </TableHeader>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((row) => {
-                // Find original row data for styling and expansion
-                const originalRow = sampleItems.find(
-                  (item) => item.id === row.id,
-                );
-                const isAliquotRow = originalRow?.isAliquot;
-                const hasTests =
-                  originalRow?.orderedTests &&
-                  originalRow.orderedTests.length > 0;
-                return (
-                  <React.Fragment key={row.id}>
-                    <TableExpandRow
-                      {...getRowProps({
-                        row,
-                      })}
-                      style={{
-                        // Add subtle left border for aliquots
-                        borderLeft: isAliquotRow ? "3px solid #0f62fe" : "none",
-                        backgroundColor: isAliquotRow ? "#f0f7ff" : "inherit",
-                      }}
+    <>
+      {cancellationReasonDialog}
+      <DataTable
+        rows={rows}
+        headers={headers}
+        isSortable
+        render={({
+          rows,
+          headers,
+          getHeaderProps,
+          getRowProps,
+          getSelectionProps,
+          getTableProps,
+          getExpandHeaderProps,
+          selectedRows,
+          selectRow,
+        }) => {
+          // Notify parent of selection changes
+          const notifySelectionChange = (newSelectedRows) => {
+            if (onSelectionChange) {
+              onSelectionChange(newSelectedRows.map((r) => r.id));
+            }
+          };
+
+          return (
+            <Table {...getTableProps()}>
+              <TableHead>
+                <TableRow>
+                  <TableExpandHeader
+                    aria-label="expand row"
+                    {...getExpandHeaderProps()}
+                  />
+                  <TableSelectAll
+                    {...getSelectionProps()}
+                    onSelect={() => {
+                      // Toggle select all
+                      if (selectedRows.length === rows.length) {
+                        // Deselect all
+                        rows.forEach((row) => {
+                          if (selectedRows.some((r) => r.id === row.id)) {
+                            selectRow(row.id);
+                          }
+                        });
+                        notifySelectionChange([]);
+                      } else {
+                        // Select all
+                        rows.forEach((row) => {
+                          if (!selectedRows.some((r) => r.id === row.id)) {
+                            selectRow(row.id);
+                          }
+                        });
+                        notifySelectionChange(rows);
+                      }
+                    }}
+                  />
+                  {headers.map((header) => (
+                    <TableHeader
+                      key={header.key}
+                      {...getHeaderProps({ header })}
                     >
-                      <TableSelectRow
-                        {...getSelectionProps({
-                          row,
-                        })}
-                        onSelect={() => {
-                          selectRow(row.id);
-                          // Calculate new selection after toggle
-                          const isCurrentlySelected = selectedRows.some(
-                            (r) => r.id === row.id,
-                          );
-                          const newSelection = isCurrentlySelected
-                            ? selectedRows.filter((r) => r.id !== row.id)
-                            : [...selectedRows, row];
-                          notifySelectionChange(newSelection);
+                      {header.header}
+                    </TableHeader>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {rows.map((row) => {
+                  // Find original row data for styling and expansion
+                  const originalRow = sampleItems.find(
+                    (item) => item.id === row.id,
+                  );
+                  const isAliquotRow = originalRow?.isAliquot;
+                  const hasTests =
+                    originalRow?.orderedTests &&
+                    originalRow.orderedTests.length > 0;
+
+                  return (
+                    <React.Fragment key={row.id}>
+                      <TableExpandRow
+                        {...getRowProps({ row })}
+                        style={{
+                          // Add subtle left border for aliquots
+                          borderLeft: isAliquotRow
+                            ? "3px solid #0f62fe"
+                            : "none",
+                          backgroundColor: isAliquotRow ? "#f0f7ff" : "inherit",
                         }}
-                      />
-                      {row.cells.map((cell) => (
-                        <TableCell key={cell.id}>
-                          {cell.info.header === "status"
-                            ? renderStatusTag(row)
-                            : cell.info.header === "hierarchy"
-                              ? renderHierarchyIndicator(row)
-                              : cell.info.header === "tests"
-                                ? renderTestsCount(row)
-                                : cell.value}
-                        </TableCell>
-                      ))}
-                    </TableExpandRow>
-                    <TableExpandedRow
-                      colSpan={headers.length + 2}
-                      className="sample-expanded-row"
-                      style={{
-                        backgroundColor: hasTests ? "#fafafa" : "#fff",
-                      }}
-                    >
-                      {renderExpandedContent(row)}
-                    </TableExpandedRow>
-                  </React.Fragment>
-                );
-              })}
-            </TableBody>
-          </Table>
-        );
-      }}
-    />
+                      >
+                        <TableSelectRow
+                          {...getSelectionProps({ row })}
+                          onSelect={() => {
+                            selectRow(row.id);
+                            // Calculate new selection after toggle
+                            const isCurrentlySelected = selectedRows.some(
+                              (r) => r.id === row.id,
+                            );
+                            const newSelection = isCurrentlySelected
+                              ? selectedRows.filter((r) => r.id !== row.id)
+                              : [...selectedRows, row];
+                            notifySelectionChange(newSelection);
+                          }}
+                        />
+                        {row.cells.map((cell) => (
+                          <TableCell key={cell.id}>
+                            {cell.info.header === "status"
+                              ? renderStatusTag(row)
+                              : cell.info.header === "hierarchy"
+                                ? renderHierarchyIndicator(row)
+                                : cell.info.header === "tests"
+                                  ? renderTestsCount(row)
+                                  : cell.value}
+                          </TableCell>
+                        ))}
+                      </TableExpandRow>
+                      <TableExpandedRow
+                        colSpan={headers.length + 2}
+                        className="sample-expanded-row"
+                        style={{
+                          backgroundColor: hasTests ? "#fafafa" : "#fff",
+                        }}
+                      >
+                        {renderExpandedContent(row)}
+                      </TableExpandedRow>
+                    </React.Fragment>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          );
+        }}
+      />
+    </>
   );
 }
 export default SampleResultsTable;
